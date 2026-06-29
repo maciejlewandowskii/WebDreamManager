@@ -20,7 +20,7 @@ final class YouTrackIssueTrackerIntegration implements IntegrationInterface
         return 'Connect YouTrack projects and synchronize issues.';
     }
 
-    public function getIcon(): string { return 'simple-icons:youtrack'; }
+    public function getIcon(): string { return 'logos:youtrack'; }
 
     public function getFields(): array
     {
