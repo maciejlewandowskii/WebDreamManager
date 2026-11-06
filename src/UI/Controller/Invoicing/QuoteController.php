@@ -226,7 +226,7 @@ final class QuoteController extends AppController
         }
 
         $tracker = $project->getTrackerType()->label();
-        $this->addFlash('success', "Created {$command->created} issue(s) in {$tracker}, skipped {$command->skipped} already exported.");
+        $this->addFlash('success', "Created {$command->created} issue(s) in {$tracker}, skipped {$command->skipped} already exported or empty.");
         if ($command->error !== null) {
             $this->addFlash('error', $command->error);
         }

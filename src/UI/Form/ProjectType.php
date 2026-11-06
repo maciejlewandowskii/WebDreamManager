@@ -64,6 +64,7 @@ final class ProjectType extends AbstractType
             ->add('trackerType', EnumType::class, [
                 'class'        => TrackerType::class,
                 'label'        => 'Issue Tracker',
+                'empty_data'   => TrackerType::None->value,
                 'choice_label' => static fn (TrackerType $type): string => $type->label(),
             ])
             ->add('trackerResource', TextType::class, [
