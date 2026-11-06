@@ -21,6 +21,10 @@ final readonly class UpsertExternalIssuesStage implements PipelineHandlerInterfa
     {
         assert($payload instanceof SyncIssuesCommand);
 
+        if ($payload->isFailed()) {
+            return $payload;
+        }
+
         $project = $payload->project;
         $type    = $project->getTrackerType();
 

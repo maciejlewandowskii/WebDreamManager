@@ -6,7 +6,6 @@ namespace App\UI\Controller\IssueTracker;
 
 use App\Domain\IssueTracker\Application\IssueTrackerClientRegistry;
 use App\Domain\IssueTracker\Application\Pipeline\SyncIssues\SyncIssuesCommand;
-use App\Domain\IssueTracker\Port\IssueTrackerException;
 use App\Domain\Project\Entity\Project;
 use App\Domain\Project\Repository\ProjectRepositoryInterface;
 use App\Infrastructure\Pipeline\PipelineHandlerInterface;
@@ -85,11 +84,10 @@ final class IssueTrackerController extends AppController
     private function runSync(Project $project): ?SyncIssuesCommand
     {
         $command = new SyncIssuesCommand($project);
+        new PipelineProcessor($this->syncHandlers)->run($command);
 
-        try {
-            new PipelineProcessor($this->syncHandlers)->run($command);
-        } catch (IssueTrackerException $e) {
-            $this->addFlash('error', "{$project->getName()}: {$e->getMessage()}");
+        if ($command->isFailed()) {
+            $this->addFlash('error', "{$project->getName()}: {$command->error}");
 
             return null;
         }

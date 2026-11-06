@@ -18,8 +18,15 @@ final class SyncIssuesCommand
 
     public int $removed = 0;
 
+    public ?string $error = null;
+
     public function __construct(public readonly Project $project)
     {
+    }
+
+    public function isFailed(): bool
+    {
+        return $this->error !== null;
     }
 
     public function getSyncedCount(): int

@@ -24,6 +24,10 @@ final readonly class ReconcileStaleIssuesStage implements PipelineHandlerInterfa
     {
         assert($payload instanceof SyncIssuesCommand);
 
+        if ($payload->isFailed()) {
+            return $payload;
+        }
+
         $type  = $payload->project->getTrackerType();
         $stale = [];
         foreach ($this->issues->findByProject($payload->project) as $issue) {
