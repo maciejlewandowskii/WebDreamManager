@@ -11,3 +11,4 @@ twig_component:
         App\UI\Component\TimeTracking\: 'components/time_tracking/'
         App\UI\Component\Admin\: 'components/admin/'
         App\UI\Component\Logging\: 'components/logging/'
+        App\UI\Component\Filter\: 'components/filter/'

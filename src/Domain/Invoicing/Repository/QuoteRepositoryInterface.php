@@ -7,6 +7,7 @@ namespace App\Domain\Invoicing\Repository;
 use App\Domain\Customer\Entity\Customer;
 use App\Domain\Invoicing\Entity\Quote;
 use App\Domain\Invoicing\Entity\QuoteStatus;
+use App\Infrastructure\Listing\ListCriteria;
 
 interface QuoteRepositoryInterface
 {
@@ -24,15 +25,9 @@ interface QuoteRepositoryInterface
     public function findAll(): array;
 
     /** @return Quote[] */
-    public function findFiltered(
-        ?string $search,
-        string $sortBy = 'createdAt',
-        string $sortDirection = 'DESC',
-        int $offset = 0,
-        int $limit = 0,
-    ): array;
+    public function findFiltered(ListCriteria $criteria): array;
 
-    public function countFiltered(?string $search): int;
+    public function countFiltered(ListCriteria $criteria): int;
 
     public function getNextNumber(): string;
 

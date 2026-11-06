@@ -6,8 +6,12 @@ namespace App\Domain\Invoicing\Infrastructure;
 
 use App\Domain\Customer\Entity\Customer;
 use App\Domain\Invoicing\Entity\Quote;
+use App\Domain\Invoicing\Entity\QuoteItem;
 use App\Domain\Invoicing\Entity\QuoteStatus;
 use App\Domain\Invoicing\Repository\QuoteRepositoryInterface;
+use App\Infrastructure\Listing\ListCriteria;
+use App\Infrastructure\Listing\ListCriteriaQueryTrait;
+use App\Infrastructure\Listing\ListQueryFields;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -16,12 +20,20 @@ use Doctrine\Persistence\ManagerRegistry;
  */
 final class DoctrineQuoteRepository extends ServiceEntityRepository implements QuoteRepositoryInterface
 {
+    use ListCriteriaQueryTrait;
+
+    private const string NET_TOTAL = '(SELECT COALESCE(SUM({alias}.quantity * {alias}.unitPrice), 0) FROM ' . QuoteItem::class . ' {alias} WHERE {alias}.quote = q)';
+
+    private const string GROSS_TOTAL = '(SELECT COALESCE(SUM({alias}.quantity * {alias}.unitPrice * (1 + {alias}.taxRate / 100)), 0) FROM ' . QuoteItem::class . ' {alias} WHERE {alias}.quote = q)';
+
     private const SORT_FIELDS = [
         'number'     => 'q.number',
         'customer'   => 'c.name',
         'createdAt'  => 'q.createdAt',
-        'netTotal'   => 'q.netTotal',
-        'grossTotal' => 'q.grossTotal',
+        'issuedAt'   => 'q.issuedAt',
+        'validUntil' => 'q.validUntil',
+        'netTotal'   => self::NET_TOTAL,
+        'grossTotal' => self::GROSS_TOTAL,
         'status'     => 'q.status',
     ];
 
@@ -70,65 +82,43 @@ final class DoctrineQuoteRepository extends ServiceEntityRepository implements Q
             ->getResult();
     }
 
-    public function findFiltered(
-        ?string $search,
-        string $sortBy = 'createdAt',
-        string $sortDirection = 'DESC',
-        int $offset = 0,
-        int $limit = 0,
-    ): array {
-        [$field, $direction] = $this->resolveSorting($sortBy, $sortDirection, 'createdAt', 'DESC');
-
+    public function findFiltered(ListCriteria $criteria): array
+    {
+        $fields = $this->listQueryFields();
         $qb = $this->createQueryBuilder('q')
             ->leftJoin('q.customer', 'c')
-            ->addSelect('c')
-            ->orderBy($field, $direction);
+            ->addSelect('c');
 
-        if ($search !== null) {
-            $qb->andWhere('TRGM_MATCH(:search, q.number) = true OR TRGM_MATCH(:search, c.name) = true')
-               ->setParameter('search', $search);
-        }
-
-        if ($offset > 0) {
-            $qb->setFirstResult($offset);
-        }
-
-        if ($limit > 0) {
-            $qb->setMaxResults($limit);
-        }
+        $this->applyListFilters($qb, $criteria, $fields);
+        $this->applyListSorting($qb, $criteria, $fields);
+        $this->applyListPagination($qb, $criteria);
 
         return $qb->getQuery()->getResult();
     }
 
-    public function countFiltered(?string $search): int
+    public function countFiltered(ListCriteria $criteria): int
     {
         $qb = $this->createQueryBuilder('q')
             ->select('COUNT(q.id)')
             ->leftJoin('q.customer', 'c');
 
-        if ($search !== null) {
-            $qb->andWhere('TRGM_MATCH(:search, q.number) = true OR TRGM_MATCH(:search, c.name) = true')
-               ->setParameter('search', $search);
-        }
+        $this->applyListFilters($qb, $criteria, $this->listQueryFields());
 
         return (int) $qb->getQuery()->getSingleScalarResult();
     }
 
-    /** @return array{0: string, 1: 'ASC'|'DESC'} */
-    private function resolveSorting(
-        string $sortBy,
-        string $sortDirection,
-        string $defaultSortBy,
-        string $defaultSortDirection,
-    ): array {
-        $field = self::SORT_FIELDS[$sortBy] ?? self::SORT_FIELDS[$defaultSortBy];
-        $direction = strtoupper($sortDirection) === 'ASC' ? 'ASC' : 'DESC';
-
-        if (!isset(self::SORT_FIELDS[$sortBy])) {
-            $direction = strtoupper($defaultSortDirection) === 'ASC' ? 'ASC' : 'DESC';
-        }
-
-        return [$field, $direction];
+    private function listQueryFields(): ListQueryFields
+    {
+        return new ListQueryFields(
+            search: ['q.number', 'c.name'],
+            sort: self::SORT_FIELDS,
+            defaultSortBy: 'createdAt',
+            status: 'q.status',
+            customer: 'q.customer',
+            project: 'q.project',
+            dates: ['issuedAt' => 'q.issuedAt', 'validUntil' => 'q.validUntil'],
+            amount: self::GROSS_TOTAL,
+        );
     }
 
     public function getNextNumber(): string

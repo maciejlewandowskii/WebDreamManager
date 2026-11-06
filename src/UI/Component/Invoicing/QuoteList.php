@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\UI\Component\Invoicing;
 
 use App\Domain\Invoicing\Entity\Quote;
+use App\Domain\Invoicing\Entity\QuoteStatus;
 use App\Domain\Invoicing\Repository\QuoteRepositoryInterface;
+use App\UI\Component\LiveListFiltersTrait;
 use App\UI\Component\LivePaginationTrait;
 use Symfony\UX\LiveComponent\Attribute\AsLiveComponent;
 use Symfony\UX\LiveComponent\Attribute\LiveAction;
@@ -17,17 +19,15 @@ use Symfony\UX\LiveComponent\DefaultActionTrait;
 final class QuoteList
 {
     use DefaultActionTrait;
+    use LiveListFiltersTrait;
     use LivePaginationTrait;
 
     private const int PER_PAGE = 25;
 
     #[LiveProp(writable: true, url: true)]
-    public string $search = '';
-
-    #[LiveProp(writable: true)]
     public string $sortBy = 'createdAt';
 
-    #[LiveProp(writable: true)]
+    #[LiveProp(writable: true, url: true)]
     public string $sortDirection = 'DESC';
 
     public function __construct(
@@ -38,20 +38,27 @@ final class QuoteList
     /** @return Quote[] */
     public function getQuotes(): array
     {
-        return $this->quoteRepository->findFiltered(
-            search: $this->search !== '' ? $this->search : null,
-            sortBy: $this->sortBy,
-            sortDirection: $this->sortDirection,
-            offset: ($this->page - 1) * self::PER_PAGE,
-            limit: self::PER_PAGE,
-        );
+        return $this->quoteRepository->findFiltered($this->buildListCriteria());
     }
 
     public function getTotal(): int
     {
-        return $this->quoteRepository->countFiltered(
-            search: $this->search !== '' ? $this->search : null,
-        );
+        return $this->quoteRepository->countFiltered($this->buildListCriteria());
+    }
+
+    /** @return QuoteStatus[] */
+    public function getStatusOptions(): array
+    {
+        return QuoteStatus::cases();
+    }
+
+    /** @return array<string, string> */
+    public function getDateFieldOptions(): array
+    {
+        return [
+            'issuedAt'   => 'Issued',
+            'validUntil' => 'Valid until',
+        ];
     }
 
     #[LiveAction]

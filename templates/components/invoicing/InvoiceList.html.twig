@@ -1,15 +1,11 @@
 <div {{ attributes }}>
-    <div class="[padding:1rem_2rem] flex items-center justify-between [border-bottom:1px_solid_var(--color-outline-variant)]">
-        <div class="search-wrap [max-width:280px]">
-            {{ ux_icon('tabler:search', {class: 'w-4 h-4'}) }}
-            <input type="search"
-                   class="form-input [padding-left:2.25rem]"
-                   placeholder="Search invoices…"
-                   value="{{ this.search }}"
-                   data-model="debounce(400)|search"
-            >
-        </div>
-    </div>
+    <twig:ListFilterBar
+        :filters="this.filterValues"
+        :statuses="this.statusOptions"
+        :dateFields="this.dateFieldOptions"
+        :active="this.hasActiveFilters()"
+        searchPlaceholder="Search invoices…"
+    />
 
     <table class="data-table">
         <thead>
@@ -63,7 +59,7 @@
         {% else %}
             <tr>
                 <td colspan="8" class="text-center [padding:3rem] [color:var(--color-on-surface-variant)]">
-                    No invoices yet.
+                    {{ this.hasActiveFilters() ? 'No invoices match the current filters.' : 'No invoices yet.' }}
                 </td>
             </tr>
         {% endfor %}
