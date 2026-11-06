@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Domain\IssueTracker\Infrastructure;
 
+use App\Domain\Invoicing\Entity\Quote;
 use App\Domain\IssueTracker\Entity\ExternalIssue;
-use App\Domain\IssueTracker\Enum\IssueStatus;
-use App\Domain\IssueTracker\Enum\TrackerType;
-use App\Domain\IssueTracker\Port\ExternalIssueRepositoryInterface;
+use App\Domain\IssueTracker\Entity\IssueStatus;
+use App\Domain\IssueTracker\Entity\TrackerType;
+use App\Domain\IssueTracker\Repository\ExternalIssueRepositoryInterface;
 use App\Domain\Project\Entity\Project;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 
 /** @extends ServiceEntityRepository<ExternalIssue> */
@@ -25,62 +27,50 @@ class DoctrineExternalIssueRepository extends ServiceEntityRepository implements
         return $this->find($id);
     }
 
-    /** @return ExternalIssue[] */
     public function findByProject(Project $project): array
     {
-        return $this->createQueryBuilder('i')
-            ->where('i.project = :project')
-            ->setParameter('project', $project->getId())
-            ->orderBy('i.status', 'ASC')
-            ->addOrderBy('i.externalNumber', 'ASC')
-            ->getQuery()
-            ->getResult();
+        return $this->findBy(['project' => $project]);
     }
 
-    /** @return ExternalIssue[] */
-    public function findOpenByProject(Project $project): array
+    public function findByQuote(Quote $quote, Project $project, TrackerType $type): array
     {
-        return $this->createQueryBuilder('i')
-            ->where('i.project = :project')
-            ->andWhere('i.status IN (:open)')
-            ->setParameter('project', $project->getId())
-            ->setParameter('open', [IssueStatus::Open->value, IssueStatus::InProgress->value])
-            ->orderBy('i.externalNumber', 'ASC')
-            ->getQuery()
-            ->getResult();
+        return $this->findBy(['quote' => $quote, 'project' => $project, 'trackerType' => $type]);
     }
 
     public function findByExternalId(Project $project, TrackerType $type, string $externalId): ?ExternalIssue
     {
-        return $this->createQueryBuilder('i')
-            ->where('i.project = :project')
-            ->andWhere('i.trackerType = :type')
-            ->andWhere('i.externalId = :externalId')
-            ->setParameter('project', $project->getId())
-            ->setParameter('type', $type->value)
-            ->setParameter('externalId', $externalId)
-            ->getQuery()
-            ->getOneOrNullResult();
+        return $this->findOneBy(['project' => $project, 'trackerType' => $type, 'externalId' => $externalId]);
     }
 
-    /** @return ExternalIssue[] */
-    public function findFiltered(Project $project, ?IssueStatus $status = null, ?string $search = null): array
-    {
-        $qb = $this->createQueryBuilder('i')
-            ->where('i.project = :project')
-            ->setParameter('project', $project->getId())
-            ->orderBy('i.status', 'ASC')
-            ->addOrderBy('i.externalNumber', 'ASC');
+    public function findFiltered(
+        ?Project $project,
+        array $statuses = [],
+        ?string $search = null,
+        int $offset = 0,
+        int $limit = 0,
+    ): array {
+        $qb = $this->buildFilteredQuery($project, $statuses, $search)
+            ->orderBy('p.name', 'ASC')
+            ->addOrderBy('i.externalNumber', 'DESC')
+            ->addOrderBy('i.title', 'ASC');
 
-        if ($status !== null) {
-            $qb->andWhere('i.status = :status')->setParameter('status', $status->value);
+        if ($offset > 0) {
+            $qb->setFirstResult($offset);
+        }
+        if ($limit > 0) {
+            $qb->setMaxResults($limit);
         }
 
-        if ($search !== null && $search !== '') {
-            $qb->andWhere('i.title LIKE :search')->setParameter('search', '%' . $search . '%');
-        }
-
+        /** @var ExternalIssue[] */
         return $qb->getQuery()->getResult();
+    }
+
+    public function countFiltered(?Project $project, array $statuses = [], ?string $search = null): int
+    {
+        return (int) $this->buildFilteredQuery($project, $statuses, $search)
+            ->select('COUNT(i.id)')
+            ->getQuery()
+            ->getSingleScalarResult();
     }
 
     public function save(ExternalIssue $issue, bool $flush = true): void
@@ -91,18 +81,43 @@ class DoctrineExternalIssueRepository extends ServiceEntityRepository implements
         }
     }
 
-    public function flush(): void
+    public function remove(ExternalIssue $issue, bool $flush = true): void
     {
-        $this->getEntityManager()->flush();
+        $this->getEntityManager()->remove($issue);
+        if ($flush) {
+            $this->getEntityManager()->flush();
+        }
     }
 
-    public function removeByProject(Project $project): void
+    /** @param IssueStatus[] $statuses */
+    private function buildFilteredQuery(?Project $project, array $statuses, ?string $search): QueryBuilder
     {
-        $this->createQueryBuilder('i')
-            ->delete()
-            ->where('i.project = :project')
-            ->setParameter('project', $project->getId())
-            ->getQuery()
-            ->execute();
+        $qb = $this->createQueryBuilder('i')
+            ->innerJoin('i.project', 'p')
+            ->andWhere('i.trackerType = p.trackerType');
+
+        if ($project !== null) {
+            $qb->andWhere('i.project = :project')->setParameter('project', $project);
+        }
+
+        if ($statuses !== []) {
+            $statusValues = array_map(static fn (IssueStatus $status): string => $status->value, $statuses);
+            $qb->andWhere('i.status IN (:statuses)')->setParameter('statuses', $statusValues);
+        }
+
+        if ($search === null || $search === '') {
+            return $qb;
+        }
+
+        $number = ltrim($search, '#');
+        if (ctype_digit($number)) {
+            $qb->andWhere('LOWER(i.title) LIKE :search OR i.externalNumber = :number')
+               ->setParameter('number', (int) $number);
+        } else {
+            $qb->andWhere('LOWER(i.title) LIKE :search');
+        }
+        $qb->setParameter('search', '%' . mb_strtolower($search) . '%');
+
+        return $qb;
     }
 }

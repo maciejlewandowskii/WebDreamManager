@@ -4,141 +4,149 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\External\IssueTracker\YouTrack;
 
-use App\Domain\IssueTracker\Application\Data\IssueData;
-use App\Domain\IssueTracker\Enum\IssueStatus;
-use App\Domain\IssueTracker\Enum\TrackerType;
-use App\Domain\IssueTracker\Port\IssueTrackerClientInterface;
-use App\Domain\System\Repository\SystemSettingRepositoryInterface;
-use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
-use Symfony\Contracts\HttpClient\HttpClientInterface;
+use App\Domain\IssueTracker\Entity\IssueStatus;
+use App\Domain\IssueTracker\Entity\TrackerType;
+use App\Domain\IssueTracker\Port\IssueTrackerException;
+use App\Domain\IssueTracker\ValueObject\NewIssue;
+use App\Domain\IssueTracker\ValueObject\RemoteIssue;
+use App\Infrastructure\External\IssueTracker\AbstractIssueTrackerClient;
 
-#[AutoconfigureTag('app.issue_tracker.client')]
-final readonly class YouTrackIssueTrackerClient implements IssueTrackerClientInterface
+final readonly class YouTrackIssueTrackerClient extends AbstractIssueTrackerClient
 {
-    public function __construct(
-        private HttpClientInterface               $httpClient,
-        private SystemSettingRepositoryInterface $settings,
-    ) {}
+    private const string ISSUE_FIELDS = 'id,idReadable,summary,resolved,tags(name),customFields(name,value(name,login,fullName))';
 
-    public function supports(TrackerType $type): bool
+    private const array CLOSED_STATES = ['closed', 'fixed', 'done', 'verified'];
+
+    private const array CANCELLED_STATES = ["won't fix", 'obsolete', 'duplicate', "can't reproduce"];
+
+    public function getType(): TrackerType
     {
-        return $type === TrackerType::YouTrack;
+        return TrackerType::YouTrack;
     }
 
     public function isConfigured(): bool
     {
-        $token = $this->settings->get('YOUTRACK_TOKEN');
-
-        return $token !== null && $token !== '';
+        return $this->setting('YOUTRACK_BASE_URL') !== '' && $this->setting('YOUTRACK_TOKEN') !== '';
     }
 
-    /** @return IssueData[] */
-    public function fetchIssues(string $resource, array $options = []): array
+    public function fetchIssues(string $resource): array
     {
-        $skip   = 0;
+        $query  = sprintf('project: {%s}', $this->shortName($resource));
         $issues = [];
 
-        do {
-            $response = $this->httpClient->request('GET', $this->baseUrl() . '/api/issues', [
+        for ($page = 0; $page < self::MAX_PAGES; $page++) {
+            $batch = self::rows($this->requestJson('GET', $this->baseUrl() . '/api/issues', [
                 'headers' => $this->headers(),
                 'query'   => [
-                    'query'  => "project: $resource",
-                    'fields' => 'id,idReadable,summary,resolved,customFields(name,value(name)),tags(name),url',
-                    '$top'   => 100,
-                    '$skip'  => $skip,
+                    'query'  => $query,
+                    'fields' => self::ISSUE_FIELDS,
+                    '$top'   => self::PAGE_SIZE,
+                    '$skip'  => $page * self::PAGE_SIZE,
                 ],
-            ]);
+            ]));
 
-            $batch = $response->toArray();
-            foreach ($batch as $issue) {
-                $issues[] = $this->mapIssue($issue);
+            foreach ($batch as $raw) {
+                $issues[] = $this->map($raw);
             }
 
-            $skip += count($batch);
-        } while (count($batch) === 100);
+            if (count($batch) < self::PAGE_SIZE) {
+                break;
+            }
+        }
 
         return $issues;
     }
 
-    public function fetchIssue(string $resource, string $issueId): ?IssueData
+    public function createIssue(string $resource, NewIssue $issue): RemoteIssue
     {
-        $response = $this->httpClient->request('GET', $this->baseUrl() . "/api/issues/$issueId", [
+        return $this->map($this->requestJson('POST', $this->baseUrl() . '/api/issues', [
             'headers' => $this->headers(),
-            'query'   => ['fields' => 'id,idReadable,summary,resolved,customFields(name,value(name)),tags(name),url'],
-        ]);
-
-        if ($response->getStatusCode() === 404) {
-            return null;
-        }
-
-        return $this->mapIssue($response->toArray());
+            'query'   => ['fields' => self::ISSUE_FIELDS],
+            'json'    => [
+                'project'     => ['id' => $this->projectId($resource)],
+                'summary'     => $issue->title,
+                'description' => $issue->description,
+            ],
+        ]));
     }
 
-    /** @param array{title: string, description: string} $data */
-    public function createIssue(string $resource, array $data): IssueData
+    private function projectId(string $resource): string
     {
-        $response = $this->httpClient->request('POST', $this->baseUrl() . '/api/issues', [
+        $shortName = $this->shortName($resource);
+        $projects  = self::rows($this->requestJson('GET', $this->baseUrl() . '/api/admin/projects', [
             'headers' => $this->headers(),
-            'json'    => [
-                'project'     => ['id' => $resource],
-                'summary'     => $data['title'],
-                'description' => $data['description'],
-            ],
-            'query' => ['fields' => 'id,idReadable,summary,resolved,url'],
-        ]);
+            'query'   => ['fields' => 'id,shortName', 'query' => $shortName, '$top' => self::PAGE_SIZE],
+        ]));
 
-        return $this->mapIssue($response->toArray());
+        foreach ($projects as $project) {
+            if (strcasecmp((string) self::string($project, 'shortName'), $shortName) === 0) {
+                return (string) self::string($project, 'id');
+            }
+        }
+
+        throw IssueTrackerException::invalidResource($this->getType(), $resource);
+    }
+
+    private function shortName(string $resource): string
+    {
+        if (preg_match('/^[\w-]+$/', $resource) !== 1) {
+            throw IssueTrackerException::invalidResource($this->getType(), $resource);
+        }
+
+        return $resource;
     }
 
     private function baseUrl(): string
     {
-        return rtrim((string) $this->settings->get('YOUTRACK_BASE_URL'), '/');
+        return rtrim($this->setting('YOUTRACK_BASE_URL'), '/');
     }
 
     /** @return array<string, string> */
     private function headers(): array
     {
         return [
-            'Authorization' => 'Bearer ' . $this->settings->get('YOUTRACK_TOKEN'),
+            'Authorization' => 'Bearer ' . $this->setting('YOUTRACK_TOKEN'),
             'Accept'        => 'application/json',
-            'Content-Type'  => 'application/json',
         ];
     }
 
-    /** @param array<string, mixed> $raw */
-    private function mapIssue(array $raw): IssueData
+    /** @param array<mixed> $raw */
+    private function map(array $raw): RemoteIssue
     {
-        $resolved = $raw['resolved'] ?? null;
         $state    = null;
-
-        foreach ($raw['customFields'] ?? [] as $field) {
-            if ($field['name'] === 'State') {
-                $state = $field['value']['name'] ?? null;
-                break;
+        $assignee = null;
+        foreach (self::rows($raw, 'customFields') as $field) {
+            $name = self::string($field, 'name');
+            if ($name === 'State') {
+                $state = self::string($field, 'value', 'name');
+            } elseif ($name === 'Assignee') {
+                $assignee = self::string($field, 'value', 'fullName') ?? self::string($field, 'value', 'login');
             }
         }
 
-        $status = match (true) {
-            $resolved !== null                                         => IssueStatus::Resolved,
-            $state !== null && str_contains(strtolower($state), 'progress') => IssueStatus::InProgress,
-            $state !== null && in_array(strtolower($state), ['fixed', 'closed', 'won\'t fix', 'obsolete'], true) => IssueStatus::Closed,
-            default                                                    => IssueStatus::Open,
-        };
+        $readableId = self::string($raw, 'idReadable');
 
-        $labels = array_map(static fn (array $t) => $t['name'], $raw['tags'] ?? []);
-
-        preg_match('/-(\d+)$/', $raw['idReadable'] ?? '', $m);
-        $number = isset($m[1]) ? (int) $m[1] : null;
-
-        return new IssueData(
-            externalId:  $raw['id'] ?? '',
-            number:      $number,
-            title:       $raw['summary'] ?? '',
-            status:      $status,
-            url:         isset($raw['idReadable']) ? $this->baseUrl() . '/issue/' . $raw['idReadable'] : null,
-            assignee:    null,
-            labels:      $labels,
-            trackerType: TrackerType::YouTrack,
+        return new RemoteIssue(
+            externalId: (string) self::string($raw, 'id'),
+            number: self::trailingNumber($readableId),
+            title: (string) self::string($raw, 'summary'),
+            status: $this->status($state, self::value($raw, 'resolved') !== null),
+            url: $readableId !== null ? $this->baseUrl() . '/issue/' . $readableId : null,
+            assignee: $assignee,
+            labels: self::names(self::rows($raw, 'tags')),
         );
+    }
+
+    private function status(?string $state, bool $resolved): IssueStatus
+    {
+        $normalized = mb_strtolower((string) $state);
+
+        return match (true) {
+            in_array($normalized, self::CANCELLED_STATES, true) => IssueStatus::Cancelled,
+            in_array($normalized, self::CLOSED_STATES, true)    => IssueStatus::Closed,
+            $resolved                                           => IssueStatus::Resolved,
+            str_contains($normalized, 'progress')               => IssueStatus::InProgress,
+            default                                             => IssueStatus::Open,
+        };
     }
 }

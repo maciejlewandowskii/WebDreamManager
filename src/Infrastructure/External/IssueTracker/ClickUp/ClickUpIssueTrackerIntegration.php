@@ -26,7 +26,6 @@ final class ClickUpIssueTrackerIntegration implements IntegrationInterface
     {
         return [
             'CLICKUP_API_TOKEN' => new IntegrationField('API Token', secret: true),
-            'CLICKUP_TEAM_ID'   => new IntegrationField('Team ID', secret: false),
         ];
     }
 }

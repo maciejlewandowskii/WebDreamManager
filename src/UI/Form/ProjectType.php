@@ -6,7 +6,7 @@ namespace App\UI\Form;
 
 use App\Domain\Customer\Entity\Customer;
 use App\Domain\Customer\Repository\CustomerRepositoryInterface;
-use App\Domain\IssueTracker\Enum\TrackerType;
+use App\Domain\IssueTracker\Entity\TrackerType;
 use App\Domain\Project\Application\Data\ProjectData;
 use App\Domain\Project\Entity\ProjectStatus;
 use Symfony\Bridge\Doctrine\Form\Type\EntityType;
@@ -19,6 +19,8 @@ use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\Extension\Core\Type\UrlType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
+use Symfony\Component\Validator\Constraints as Assert;
+use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 /** @extends AbstractType<mixed> */
 final class ProjectType extends AbstractType
@@ -62,11 +64,12 @@ final class ProjectType extends AbstractType
             ->add('trackerType', EnumType::class, [
                 'class'        => TrackerType::class,
                 'label'        => 'Issue Tracker',
-                'choice_label' => fn(TrackerType $t) => $t->label(),
+                'choice_label' => static fn (TrackerType $type): string => $type->label(),
             ])
             ->add('trackerResource', TextType::class, [
                 'label'    => 'Tracker Resource',
                 'required' => false,
+                'help'     => self::resourceHelp(),
                 'attr'     => ['placeholder' => 'e.g. owner/repo or PROJECT-KEY'],
             ])
             ->add('budget', NumberType::class, [
@@ -89,7 +92,34 @@ final class ProjectType extends AbstractType
     public function configureOptions(OptionsResolver $resolver): void
     {
         $resolver->setDefaults([
-            'data_class' => ProjectData::class,
+            'data_class'  => ProjectData::class,
+            'constraints' => [new Assert\Callback(self::validateTracker(...))],
         ]);
+    }
+
+    public static function validateTracker(mixed $data, ExecutionContextInterface $context): void
+    {
+        if (!$data instanceof ProjectData || $data->trackerType === TrackerType::None) {
+            return;
+        }
+
+        if ($data->trackerResource === null || trim($data->trackerResource) === '') {
+            $context->buildViolation('Enter the {{ tracker }} resource to link.')
+                ->setParameter('{{ tracker }}', $data->trackerType->label())
+                ->atPath('trackerResource')
+                ->addViolation();
+        }
+    }
+
+    private static function resourceHelp(): string
+    {
+        $hints = [];
+        foreach (TrackerType::cases() as $type) {
+            if ($type !== TrackerType::None) {
+                $hints[] = $type->label() . ': ' . $type->resourcePlaceholder();
+            }
+        }
+
+        return implode(' · ', $hints);
     }
 }

@@ -4,157 +4,136 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\External\IssueTracker\Jira;
 
-use App\Domain\IssueTracker\Application\Data\IssueData;
-use App\Domain\IssueTracker\Enum\IssueStatus;
-use App\Domain\IssueTracker\Enum\TrackerType;
-use App\Domain\IssueTracker\Port\IssueTrackerClientInterface;
-use App\Domain\System\Repository\SystemSettingRepositoryInterface;
-use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
-use Symfony\Contracts\HttpClient\HttpClientInterface;
+use App\Domain\IssueTracker\Entity\IssueStatus;
+use App\Domain\IssueTracker\Entity\TrackerType;
+use App\Domain\IssueTracker\Port\IssueTrackerException;
+use App\Domain\IssueTracker\ValueObject\NewIssue;
+use App\Domain\IssueTracker\ValueObject\RemoteIssue;
+use App\Infrastructure\External\IssueTracker\AbstractIssueTrackerClient;
 
-#[AutoconfigureTag('app.issue_tracker.client')]
-final readonly class JiraIssueTrackerClient implements IssueTrackerClientInterface
+final readonly class JiraIssueTrackerClient extends AbstractIssueTrackerClient
 {
-    public function __construct(
-        private HttpClientInterface               $httpClient,
-        private SystemSettingRepositoryInterface $settings,
-    ) {}
+    private const string FIELDS = 'summary,status,labels,assignee';
 
-    public function supports(TrackerType $type): bool
+    public function getType(): TrackerType
     {
-        return $type === TrackerType::Jira;
+        return TrackerType::Jira;
     }
 
     public function isConfigured(): bool
     {
-        $token = $this->settings->get('JIRA_API_TOKEN');
-
-        return $token !== null && $token !== '';
+        return $this->setting('JIRA_BASE_URL') !== ''
+            && $this->setting('JIRA_EMAIL') !== ''
+            && $this->setting('JIRA_API_TOKEN') !== '';
     }
 
-    /** @return IssueData[] */
-    public function fetchIssues(string $resource, array $options = []): array
+    public function fetchIssues(string $resource): array
     {
-        $startAt = 0;
-        $issues  = [];
+        $jql       = sprintf('project = "%s" ORDER BY created DESC', $this->projectKey($resource));
+        $issues    = [];
+        $pageToken = null;
 
-        do {
-            $response = $this->httpClient->request('GET', $this->baseUrl() . '/rest/api/3/search', [
-                'headers' => $this->headers(),
-                'query'   => [
-                    'jql'        => "project=$resource ORDER BY created DESC",
-                    'maxResults' => 100,
-                    'startAt'    => $startAt,
-                    'fields'     => 'summary,status,labels,assignee,issuetype',
-                ],
-            ]);
-
-            $body    = $response->toArray();
-            $batch   = $body['issues'] ?? [];
-            $total   = $body['total'] ?? 0;
-
-            foreach ($batch as $raw) {
-                $issues[] = $this->mapIssue($raw);
+        for ($page = 0; $page < self::MAX_PAGES; $page++) {
+            $query = ['jql' => $jql, 'maxResults' => self::PAGE_SIZE, 'fields' => self::FIELDS];
+            if ($pageToken !== null) {
+                $query['nextPageToken'] = $pageToken;
             }
 
-            $startAt += count($batch);
-        } while ($startAt < $total && count($batch) > 0);
+            $body = $this->requestJson('GET', $this->baseUrl() . '/rest/api/3/search/jql', [
+                'headers' => $this->headers(),
+                'query'   => $query,
+            ]);
+
+            foreach (self::rows($body, 'issues') as $raw) {
+                $issues[] = $this->map($raw);
+            }
+
+            $pageToken = self::string($body, 'nextPageToken');
+            if ($pageToken === null || self::value($body, 'isLast') === true) {
+                break;
+            }
+        }
 
         return $issues;
     }
 
-    public function fetchIssue(string $resource, string $issueId): ?IssueData
+    public function createIssue(string $resource, NewIssue $issue): RemoteIssue
     {
-        $response = $this->httpClient->request('GET', $this->baseUrl() . "/rest/api/3/issue/$issueId", [
-            'headers' => $this->headers(),
-        ]);
-
-        if ($response->getStatusCode() === 404) {
-            return null;
-        }
-
-        return $this->mapIssue($response->toArray());
-    }
-
-    /** @param array{title: string, description: string} $data */
-    public function createIssue(string $resource, array $data): IssueData
-    {
-        $response = $this->httpClient->request('POST', $this->baseUrl() . '/rest/api/3/issue', [
+        $created = $this->requestJson('POST', $this->baseUrl() . '/rest/api/3/issue', [
             'headers' => $this->headers(),
             'json'    => [
                 'fields' => [
-                    'project'     => ['key' => $resource],
-                    'summary'     => $data['title'],
+                    'project'     => ['key' => $this->projectKey($resource)],
+                    'summary'     => $issue->title,
+                    'issuetype'   => ['name' => 'Task'],
                     'description' => [
                         'type'    => 'doc',
                         'version' => 1,
                         'content' => [[
                             'type'    => 'paragraph',
-                            'content' => [['type' => 'text', 'text' => $data['description']]],
+                            'content' => [['type' => 'text', 'text' => $issue->description]],
                         ]],
                     ],
-                    'issuetype'   => ['name' => 'Task'],
                 ],
             ],
         ]);
 
-        $created = $response->toArray();
+        $key = (string) self::string($created, 'key');
 
-        return $this->fetchIssue($resource, $created['key']) ?? new IssueData(
-            externalId:  $created['id'],
-            number:      null,
-            title:       $data['title'],
-            status:      IssueStatus::Open,
-            url:         $this->baseUrl() . '/browse/' . $created['key'],
-            assignee:    null,
-            labels:      [],
-            trackerType: TrackerType::Jira,
+        return new RemoteIssue(
+            externalId: (string) self::string($created, 'id'),
+            number: self::trailingNumber($key),
+            title: $issue->title,
+            status: IssueStatus::Open,
+            url: $this->baseUrl() . '/browse/' . $key,
         );
+    }
+
+    private function projectKey(string $resource): string
+    {
+        if (preg_match('/^[A-Za-z][A-Za-z0-9_]*$/', $resource) !== 1) {
+            throw IssueTrackerException::invalidResource($this->getType(), $resource);
+        }
+
+        return strtoupper($resource);
     }
 
     private function baseUrl(): string
     {
-        return rtrim((string) $this->settings->get('JIRA_BASE_URL'), '/');
+        return rtrim($this->setting('JIRA_BASE_URL'), '/');
     }
 
     /** @return array<string, string> */
     private function headers(): array
     {
-        $email = (string) $this->settings->get('JIRA_EMAIL');
-        $token = (string) $this->settings->get('JIRA_API_TOKEN');
+        $credentials = $this->setting('JIRA_EMAIL') . ':' . $this->setting('JIRA_API_TOKEN');
 
         return [
-            'Authorization' => 'Basic ' . base64_encode("$email:$token"),
+            'Authorization' => 'Basic ' . base64_encode($credentials),
             'Accept'        => 'application/json',
-            'Content-Type'  => 'application/json',
         ];
     }
 
-    /** @param array<string, mixed> $raw */
-    private function mapIssue(array $raw): IssueData
+    /** @param array<mixed> $raw */
+    private function map(array $raw): RemoteIssue
     {
-        $fields = $raw['fields'] ?? [];
-        $key    = $raw['key'] ?? '';
-
-        $categoryKey = $fields['status']['statusCategory']['key'] ?? 'new';
-        $status = match ($categoryKey) {
+        $key    = self::string($raw, 'key');
+        $status = match (self::string($raw, 'fields', 'status', 'statusCategory', 'key')) {
             'indeterminate' => IssueStatus::InProgress,
-            'done'          => IssueStatus::Closed,
+            'done'          => IssueStatus::Resolved,
             default         => IssueStatus::Open,
         };
 
-        preg_match('/-(\d+)$/', $key, $m);
-        $number = isset($m[1]) ? (int) $m[1] : null;
+        $labels = self::value($raw, 'fields', 'labels');
 
-        return new IssueData(
-            externalId:  $raw['id'] ?? $key,
-            number:      $number,
-            title:       $fields['summary'] ?? '',
-            status:      $status,
-            url:         $this->baseUrl() . '/browse/' . $key,
-            assignee:    $fields['assignee']['displayName'] ?? null,
-            labels:      $fields['labels'] ?? [],
-            trackerType: TrackerType::Jira,
+        return new RemoteIssue(
+            externalId: (string) (self::string($raw, 'id') ?? $key),
+            number: self::trailingNumber($key),
+            title: (string) self::string($raw, 'fields', 'summary'),
+            status: $status,
+            url: $key !== null ? $this->baseUrl() . '/browse/' . $key : null,
+            assignee: self::string($raw, 'fields', 'assignee', 'displayName'),
+            labels: is_array($labels) ? array_values(array_filter($labels, is_string(...))) : [],
         );
     }
 }

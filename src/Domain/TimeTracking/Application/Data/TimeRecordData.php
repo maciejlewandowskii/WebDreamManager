@@ -43,13 +43,13 @@ final class TimeRecordData
     public static function fromEntity(TimeRecord $record): self
     {
         $data = new self();
-        $data->title         = $record->getTitle();
-        $data->project       = $record->getProject();
-        $data->description   = $record->getDescription();
-        $data->spentHours    = (float) $record->getSpentHours();
+        $data->title          = $record->getTitle();
+        $data->project        = $record->getProject();
+        $data->description    = $record->getDescription();
+        $data->spentHours     = (float) $record->getSpentHours();
         $data->estimatedHours = $record->getEstimatedHours() !== null ? (float) $record->getEstimatedHours() : null;
-        $data->date          = $record->getDate();
-        $data->externalIssue = $record->getExternalIssue();
+        $data->date           = $record->getDate();
+        $data->externalIssue  = $record->getExternalIssue();
 
         return $data;
     }

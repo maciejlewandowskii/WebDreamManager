@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\UI\Controller\TimeTracking;
 
 use App\Domain\Identity\Entity\User;
+use App\Domain\IssueTracker\Repository\ExternalIssueRepositoryInterface;
 use App\Domain\TimeTracking\Application\Data\TimeRecordData;
 use App\Domain\TimeTracking\Application\Pipeline\CreateTimeRecord\CreateTimeRecordCommand;
 use App\Domain\TimeTracking\Application\Pipeline\DeleteTimeRecord\DeleteTimeRecordCommand;
@@ -19,6 +20,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
+use Symfony\Component\Uid\Uuid;
 
 #[IsGranted('ROLE_USER')]
 #[Route('/time', name: 'app_time_')]
@@ -33,6 +35,7 @@ final class TimeRecordController extends AppController
         #[AutowireIterator('app.time_record.create')] private readonly iterable $createHandlers,
         #[AutowireIterator('app.time_record.update')] private readonly iterable $updateHandlers,
         #[AutowireIterator('app.time_record.delete')] private readonly iterable $deleteHandlers,
+        private readonly ExternalIssueRepositoryInterface $issueRepository,
     ) {
     }
 
@@ -66,6 +69,14 @@ final class TimeRecordController extends AppController
                     $data->project = $project;
                 }
             }
+        }
+
+        $issueId = $request->query->getString('issue');
+        $issue   = Uuid::isValid($issueId) ? $this->issueRepository->findById($issueId) : null;
+        if ($issue !== null) {
+            $data->externalIssue = $issue;
+            $data->project       = $issue->getProject();
+            $data->title         = $data->title !== '' ? $data->title : $issue->getDisplayName();
         }
 
         $form = $this->createForm(TimeRecordType::class, $data, [

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Project\Application\Data;
 
 use App\Domain\Customer\Entity\Customer;
-use App\Domain\IssueTracker\Enum\TrackerType;
+use App\Domain\IssueTracker\Entity\TrackerType;
 use App\Domain\Project\Entity\Project;
 use App\Domain\Project\Entity\ProjectStatus;
 use Symfony\Component\Validator\Constraints as Assert;

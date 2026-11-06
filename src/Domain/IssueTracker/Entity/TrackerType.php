@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Domain\IssueTracker\Enum;
+namespace App\Domain\IssueTracker\Entity;
 
 enum TrackerType: string
 {
@@ -28,12 +28,12 @@ enum TrackerType: string
     public function icon(): string
     {
         return match ($this) {
-            self::None     => 'tabler:circle-off',
+            self::None     => 'tabler:x',
             self::GitHub   => 'logos:github-icon',
             self::Jira     => 'logos:jira',
             self::Trello   => 'logos:trello',
             self::ClickUp  => 'simple-icons:clickup',
-            self::YouTrack => 'simple-icons:youtrack',
+            self::YouTrack => 'logos:youtrack',
         };
     }
 
@@ -46,18 +46,6 @@ enum TrackerType: string
             self::Trello   => 'board-id',
             self::ClickUp  => 'list-id',
             self::YouTrack => 'project-short-name',
-        };
-    }
-
-    public function integrationKey(): string
-    {
-        return match ($this) {
-            self::None     => '',
-            self::GitHub   => 'github',
-            self::Jira     => 'jira',
-            self::Trello   => 'trello',
-            self::ClickUp  => 'clickup',
-            self::YouTrack => 'youtrack',
         };
     }
 }

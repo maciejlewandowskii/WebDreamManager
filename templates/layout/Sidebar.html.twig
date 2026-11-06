@@ -43,6 +43,11 @@
             {{ ux_icon('tabler:clock', {class: 'w-4 h-4'}) }}
             Time Tracking
         </a>
+        <a href="{{ path('app_issue_index') }}"
+           class="sidebar-nav-item {{ currentRoute starts with 'app_issue' ? 'active' }}">
+            {{ ux_icon('tabler:bug', {class: 'w-4 h-4'}) }}
+            Issues
+        </a>
 
         {% if is_granted('user.list') or is_granted('role.list') or is_granted('time_record.view_summary') or is_granted('link_shortener.view') %}
             <div class="sidebar-nav-section">Admin</div>

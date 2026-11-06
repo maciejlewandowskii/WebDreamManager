@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domain\IssueTracker\Entity;
 
-use App\Domain\IssueTracker\Enum\IssueStatus;
-use App\Domain\IssueTracker\Enum\TrackerType;
+use App\Domain\Invoicing\Entity\Quote;
 use App\Domain\IssueTracker\Infrastructure\DoctrineExternalIssueRepository;
+use App\Domain\IssueTracker\ValueObject\RemoteIssue;
 use App\Domain\Project\Entity\Project;
 use DateTimeImmutable;
 use Doctrine\ORM\Mapping as ORM;
@@ -17,6 +17,7 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\UniqueConstraint(name: 'uidx_ext_issues_unique', columns: ['project_id', 'tracker_type', 'external_id'])]
 #[ORM\Index(name: 'idx_ext_issues_project', columns: ['project_id'])]
 #[ORM\Index(name: 'idx_ext_issues_status', columns: ['status'])]
+#[ORM\Index(name: 'idx_ext_issues_quote', columns: ['quote_id'])]
 #[ORM\HasLifecycleCallbacks]
 class ExternalIssue
 {
@@ -55,6 +56,10 @@ class ExternalIssue
     #[ORM\Column(type: 'json', nullable: true)]
     private ?array $labels = null;
 
+    #[ORM\ManyToOne(targetEntity: Quote::class)]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?Quote $quote = null;
+
     #[ORM\Column(type: 'datetime_immutable')]
     private DateTimeImmutable $syncedAt;
 
@@ -64,15 +69,14 @@ class ExternalIssue
     #[ORM\Column(type: 'datetime_immutable')]
     private DateTimeImmutable $updatedAt;
 
-    public function __construct(Project $project, TrackerType $trackerType, string $externalId, string $title)
+    public function __construct(Project $project, TrackerType $trackerType, RemoteIssue $remote)
     {
         $this->project     = $project;
         $this->trackerType = $trackerType;
-        $this->externalId  = $externalId;
-        $this->title       = $title;
-        $this->syncedAt    = new DateTimeImmutable();
+        $this->externalId  = $remote->externalId;
         $this->createdAt   = new DateTimeImmutable();
         $this->updatedAt   = new DateTimeImmutable();
+        $this->applyRemote($remote);
     }
 
     #[ORM\PreUpdate]
@@ -81,29 +85,43 @@ class ExternalIssue
         $this->updatedAt = new DateTimeImmutable();
     }
 
+    public function applyRemote(RemoteIssue $remote): void
+    {
+        $this->externalNumber = $remote->number;
+        $this->title          = mb_substr($remote->title !== '' ? $remote->title : $remote->externalId, 0, 500);
+        $this->status         = $remote->status;
+        $this->url            = $remote->url;
+        $this->assignee       = $remote->assignee;
+        $this->labels         = $remote->labels !== [] ? $remote->labels : null;
+        $this->syncedAt       = new DateTimeImmutable();
+    }
+
+    public function markRemovedFromTracker(): void
+    {
+        $this->status = IssueStatus::Unknown;
+    }
+
     public function getId(): string { return (string) $this->id; }
     public function getProject(): Project { return $this->project; }
     public function getTrackerType(): TrackerType { return $this->trackerType; }
     public function getExternalId(): string { return $this->externalId; }
     public function getExternalNumber(): ?int { return $this->externalNumber; }
-    public function setExternalNumber(?int $number): void { $this->externalNumber = $number; }
     public function getTitle(): string { return $this->title; }
-    public function setTitle(string $title): void { $this->title = $title; }
     public function getStatus(): IssueStatus { return $this->status; }
-    public function setStatus(IssueStatus $status): void { $this->status = $status; }
     public function getUrl(): ?string { return $this->url; }
-    public function setUrl(?string $url): void { $this->url = $url; }
     public function getAssignee(): ?string { return $this->assignee; }
-    public function setAssignee(?string $assignee): void { $this->assignee = $assignee; }
 
     /** @return string[]|null */
     public function getLabels(): ?array { return $this->labels; }
 
-    /** @param string[]|null $labels */
-    public function setLabels(?array $labels): void { $this->labels = $labels; }
-
+    public function getQuote(): ?Quote { return $this->quote; }
+    public function setQuote(?Quote $quote): void { $this->quote = $quote; }
     public function getSyncedAt(): DateTimeImmutable { return $this->syncedAt; }
-    public function touch(): void { $this->syncedAt = new DateTimeImmutable(); }
     public function getCreatedAt(): DateTimeImmutable { return $this->createdAt; }
     public function getUpdatedAt(): DateTimeImmutable { return $this->updatedAt; }
+
+    public function getDisplayName(): string
+    {
+        return $this->externalNumber !== null ? "#{$this->externalNumber} {$this->title}" : $this->title;
+    }
 }

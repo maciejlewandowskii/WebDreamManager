@@ -15,6 +15,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\Entity(repositoryClass: DoctrineTimeRecordRepository::class)]
 #[ORM\Table(name: 'time_records')]
+#[ORM\Index(name: 'idx_time_records_ext_issue', columns: ['external_issue_id'])]
 #[ORM\HasLifecycleCallbacks]
 class TimeRecord
 {

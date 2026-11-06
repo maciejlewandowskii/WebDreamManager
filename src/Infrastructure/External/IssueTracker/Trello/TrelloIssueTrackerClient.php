@@ -4,122 +4,116 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\External\IssueTracker\Trello;
 
-use App\Domain\IssueTracker\Application\Data\IssueData;
-use App\Domain\IssueTracker\Enum\IssueStatus;
-use App\Domain\IssueTracker\Enum\TrackerType;
-use App\Domain\IssueTracker\Port\IssueTrackerClientInterface;
-use App\Domain\System\Repository\SystemSettingRepositoryInterface;
-use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
-use Symfony\Contracts\HttpClient\HttpClientInterface;
+use App\Domain\IssueTracker\Entity\IssueStatus;
+use App\Domain\IssueTracker\Entity\TrackerType;
+use App\Domain\IssueTracker\Port\IssueTrackerException;
+use App\Domain\IssueTracker\ValueObject\NewIssue;
+use App\Domain\IssueTracker\ValueObject\RemoteIssue;
+use App\Infrastructure\External\IssueTracker\AbstractIssueTrackerClient;
 
-#[AutoconfigureTag('app.issue_tracker.client')]
-final readonly class TrelloIssueTrackerClient implements IssueTrackerClientInterface
+final readonly class TrelloIssueTrackerClient extends AbstractIssueTrackerClient
 {
-    private const BASE_URL = 'https://api.trello.com/1';
+    private const string BASE_URL = 'https://api.trello.com/1';
 
-    public function __construct(
-        private HttpClientInterface               $httpClient,
-        private SystemSettingRepositoryInterface $settings,
-    ) {}
+    private const string CARD_FIELDS = 'name,url,labels,closed,idShort,idList';
 
-    public function supports(TrackerType $type): bool
+    public function getType(): TrackerType
     {
-        return $type === TrackerType::Trello;
+        return TrackerType::Trello;
     }
 
     public function isConfigured(): bool
     {
-        $token = $this->settings->get('TRELLO_TOKEN');
-
-        return $token !== null && $token !== '';
+        return $this->setting('TRELLO_API_KEY') !== '' && $this->setting('TRELLO_TOKEN') !== '';
     }
 
-    /** @return IssueData[] */
-    public function fetchIssues(string $resource, array $options = []): array
+    public function fetchIssues(string $resource): array
     {
-        $listsResponse = $this->httpClient->request('GET', self::BASE_URL . "/boards/$resource/lists", [
-            'query' => $this->auth() + ['fields' => 'name,closed'],
-        ]);
+        $listNames = [];
+        foreach ($this->lists($resource, 'all') as $list) {
+            $listNames[(string) self::string($list, 'id')] = [
+                'name'   => (string) self::string($list, 'name'),
+                'closed' => self::value($list, 'closed') === true,
+            ];
+        }
 
-        $lists = $listsResponse->toArray();
+        $cards = self::rows($this->requestJson('GET', $this->boardUrl($resource) . '/cards/all', [
+            'query' => $this->auth() + ['fields' => self::CARD_FIELDS],
+        ]));
 
         $issues = [];
-        foreach ($lists as $list) {
-            $cardsResponse = $this->httpClient->request('GET', self::BASE_URL . "/lists/{$list['id']}/cards", [
-                'query' => $this->auth() + ['fields' => 'name,url,labels,idMembers,closed,idShort'],
-            ]);
-
-            foreach ($cardsResponse->toArray() as $card) {
-                $issues[] = $this->mapCard($card, $list['name']);
-            }
+        foreach ($cards as $card) {
+            $list     = $listNames[(string) self::string($card, 'idList')] ?? ['name' => '', 'closed' => false];
+            $issues[] = $this->map($card, $list['name'], $list['closed']);
         }
 
         return $issues;
     }
 
-    public function fetchIssue(string $resource, string $issueId): ?IssueData
+    public function createIssue(string $resource, NewIssue $issue): RemoteIssue
     {
-        $response = $this->httpClient->request('GET', self::BASE_URL . "/cards/$issueId", [
-            'query' => $this->auth() + ['fields' => 'name,url,labels,idMembers,closed,idShort,idList'],
-        ]);
-
-        if ($response->getStatusCode() === 404) {
-            return null;
+        $listId = self::string($this->lists($resource, 'open')[0] ?? [], 'id');
+        if ($listId === null) {
+            throw IssueTrackerException::invalidResource($this->getType(), $resource);
         }
 
-        return $this->mapCard($response->toArray(), null);
+        $card = $this->requestJson('POST', self::BASE_URL . '/cards', [
+            'query' => $this->auth() + ['idList' => $listId, 'name' => $issue->title, 'desc' => $issue->description],
+        ]);
+
+        return $this->map($card, '', false);
     }
 
-    /** @param array{title: string, description: string} $data */
-    public function createIssue(string $resource, array $data): IssueData
+    /** @return list<array<mixed>> */
+    private function lists(string $resource, string $filter): array
     {
-        $listsResponse = $this->httpClient->request('GET', self::BASE_URL . "/boards/$resource/lists", [
-            'query' => $this->auth() + ['fields' => 'name', 'filter' => 'open'],
-        ]);
+        return self::rows($this->requestJson('GET', $this->boardUrl($resource) . '/lists', [
+            'query' => $this->auth() + ['fields' => 'name,closed', 'filter' => $filter],
+        ]));
+    }
 
-        $lists  = $listsResponse->toArray();
-        $listId = $lists[0]['id'] ?? null;
+    private function boardUrl(string $resource): string
+    {
+        if (preg_match('/^[A-Za-z0-9]+$/', $resource) !== 1) {
+            throw IssueTrackerException::invalidResource($this->getType(), $resource);
+        }
 
-        $response = $this->httpClient->request('POST', self::BASE_URL . '/cards', [
-            'query' => $this->auth() + [
-                'idList' => $listId,
-                'name'   => $data['title'],
-                'desc'   => $data['description'],
-            ],
-        ]);
-
-        return $this->mapCard($response->toArray(), null);
+        return self::BASE_URL . '/boards/' . $resource;
     }
 
     /** @return array<string, string> */
     private function auth(): array
     {
         return [
-            'key'   => (string) $this->settings->get('TRELLO_API_KEY'),
-            'token' => (string) $this->settings->get('TRELLO_TOKEN'),
+            'key'   => $this->setting('TRELLO_API_KEY'),
+            'token' => $this->setting('TRELLO_TOKEN'),
         ];
     }
 
-    /** @param array<string, mixed> $card */
-    private function mapCard(array $card, ?string $listName): IssueData
+    /** @param array<mixed> $card */
+    private function map(array $card, string $listName, bool $listClosed): RemoteIssue
     {
-        $closed = $card['closed'] ?? false;
-        $status = $closed ? IssueStatus::Closed : IssueStatus::Open;
+        $list   = mb_strtolower($listName);
+        $status = match (true) {
+            self::value($card, 'closed') === true, $listClosed                => IssueStatus::Closed,
+            str_contains($list, 'done'), str_contains($list, 'complete')     => IssueStatus::Resolved,
+            str_contains($list, 'progress'), str_contains($list, 'doing')    => IssueStatus::InProgress,
+            default                                                          => IssueStatus::Open,
+        };
 
-        $labels = array_map(
-            fn (array $l) => $l['name'] ?: $l['color'],
-            $card['labels'] ?? [],
-        );
+        $labels = [];
+        foreach (self::rows($card, 'labels') as $label) {
+            $name = self::string($label, 'name');
+            $labels[] = $name !== null && $name !== '' ? $name : (string) self::string($label, 'color');
+        }
 
-        return new IssueData(
-            externalId:  $card['id'] ?? '',
-            number:      $card['idShort'] ?? null,
-            title:       $card['name'] ?? '',
-            status:      $status,
-            url:         $card['url'] ?? null,
-            assignee:    null,
-            labels:      array_values(array_filter($labels)),
-            trackerType: TrackerType::Trello,
+        return new RemoteIssue(
+            externalId: (string) self::string($card, 'id'),
+            number: self::int($card, 'idShort'),
+            title: (string) self::string($card, 'name'),
+            status: $status,
+            url: self::string($card, 'url'),
+            labels: array_values(array_filter($labels)),
         );
     }
 }

@@ -4,25 +4,24 @@ declare(strict_types=1);
 
 namespace App\Domain\IssueTracker\Port;
 
-use App\Domain\IssueTracker\Application\Data\IssueData;
-use App\Domain\IssueTracker\Enum\TrackerType;
+use App\Domain\IssueTracker\Entity\TrackerType;
+use App\Domain\IssueTracker\ValueObject\NewIssue;
+use App\Domain\IssueTracker\ValueObject\RemoteIssue;
+use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 
+#[AutoconfigureTag('app.issue_tracker.client')]
 interface IssueTrackerClientInterface
 {
-    public function supports(TrackerType $type): bool;
+    public function getType(): TrackerType;
 
     public function isConfigured(): bool;
 
     /**
-     * @param  array<string, mixed> $options  e.g. ['state' => 'open']
-     * @return IssueData[]
+     * @return RemoteIssue[]
+     * @throws IssueTrackerException
      */
-    public function fetchIssues(string $resource, array $options = []): array;
+    public function fetchIssues(string $resource): array;
 
-    public function fetchIssue(string $resource, string $issueId): ?IssueData;
-
-    /**
-     * @param array{title: string, description: string} $data
-     */
-    public function createIssue(string $resource, array $data): IssueData;
+    /** @throws IssueTrackerException */
+    public function createIssue(string $resource, NewIssue $issue): RemoteIssue;
 }

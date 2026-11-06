@@ -4,124 +4,98 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\External\IssueTracker\GitHub;
 
-use App\Domain\IssueTracker\Application\Data\IssueData;
-use App\Domain\IssueTracker\Enum\IssueStatus;
-use App\Domain\IssueTracker\Enum\TrackerType;
-use App\Domain\IssueTracker\Port\IssueTrackerClientInterface;
-use App\Domain\System\Repository\SystemSettingRepositoryInterface;
-use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
-use Symfony\Contracts\HttpClient\HttpClientInterface;
+use App\Domain\IssueTracker\Entity\IssueStatus;
+use App\Domain\IssueTracker\Entity\TrackerType;
+use App\Domain\IssueTracker\Port\IssueTrackerException;
+use App\Domain\IssueTracker\ValueObject\NewIssue;
+use App\Domain\IssueTracker\ValueObject\RemoteIssue;
+use App\Infrastructure\External\IssueTracker\AbstractIssueTrackerClient;
 
-#[AutoconfigureTag('app.issue_tracker.client')]
-final class GitHubIssueTrackerClient implements IssueTrackerClientInterface
+final readonly class GitHubIssueTrackerClient extends AbstractIssueTrackerClient
 {
-    private const BASE_URL = 'https://api.github.com';
+    private const string DEFAULT_API_URL = 'https://api.github.com';
 
-    public function __construct(
-        private readonly HttpClientInterface              $httpClient,
-        private readonly SystemSettingRepositoryInterface $settings,
-    ) {}
-
-    public function supports(TrackerType $type): bool
+    public function getType(): TrackerType
     {
-        return $type === TrackerType::GitHub;
+        return TrackerType::GitHub;
     }
 
     public function isConfigured(): bool
     {
-        $token = $this->settings->get('GITHUB_TOKEN');
-
-        return $token !== null && $token !== '';
+        return $this->setting('GITHUB_TOKEN') !== '';
     }
 
-    /** @return IssueData[] */
-    public function fetchIssues(string $resource, array $options = []): array
+    public function fetchIssues(string $resource): array
     {
-        $baseUrl = $this->settings->get('GITHUB_API_URL') ?: self::BASE_URL;
-        $state   = $options['state'] ?? 'open';
-        $page    = 1;
-        $issues  = [];
+        $url    = $this->repositoryUrl($resource) . '/issues';
+        $issues = [];
 
-        do {
-            $response = $this->httpClient->request('GET', "{$baseUrl}/repos/{$resource}/issues", [
+        for ($page = 1; $page <= self::MAX_PAGES; $page++) {
+            $batch = self::rows($this->requestJson('GET', $url, [
                 'headers' => $this->headers(),
-                'query'   => ['state' => $state, 'per_page' => 100, 'page' => $page],
-            ]);
+                'query'   => ['state' => 'all', 'per_page' => self::PAGE_SIZE, 'page' => $page],
+            ]));
 
-            $batch = $response->toArray();
             foreach ($batch as $raw) {
-                if (isset($raw['pull_request'])) {
-                    continue;
+                if (!isset($raw['pull_request'])) {
+                    $issues[] = $this->map($raw);
                 }
-                $issues[] = $this->mapIssue($raw);
             }
 
-            $linkHeader = $response->getHeaders()['link'][0] ?? '';
-            $hasNext    = str_contains($linkHeader, 'rel="next"');
-            $page++;
-        } while ($hasNext && count($batch) > 0);
+            if (count($batch) < self::PAGE_SIZE) {
+                break;
+            }
+        }
 
         return $issues;
     }
 
-    public function fetchIssue(string $resource, string $issueId): ?IssueData
+    public function createIssue(string $resource, NewIssue $issue): RemoteIssue
     {
-        $baseUrl  = $this->settings->get('GITHUB_API_URL') ?: self::BASE_URL;
-        $response = $this->httpClient->request('GET', "{$baseUrl}/repos/{$resource}/issues/{$issueId}", [
+        return $this->map($this->requestJson('POST', $this->repositoryUrl($resource) . '/issues', [
             'headers' => $this->headers(),
-        ]);
-
-        if ($response->getStatusCode() === 404) {
-            return null;
-        }
-
-        return $this->mapIssue($response->toArray());
+            'json'    => ['title' => $issue->title, 'body' => $issue->description],
+        ]));
     }
 
-    /** @param array{title: string, description: string} $data */
-    public function createIssue(string $resource, array $data): IssueData
+    private function repositoryUrl(string $resource): string
     {
-        $baseUrl  = $this->settings->get('GITHUB_API_URL') ?: self::BASE_URL;
-        $response = $this->httpClient->request('POST', "{$baseUrl}/repos/{$resource}/issues", [
-            'headers' => $this->headers(),
-            'json'    => ['title' => $data['title'], 'body' => $data['description']],
-        ]);
+        if (preg_match('#^[\w.-]+/[\w.-]+$#', $resource) !== 1) {
+            throw IssueTrackerException::invalidResource($this->getType(), $resource);
+        }
 
-        return $this->mapIssue($response->toArray());
+        $apiUrl = $this->setting('GITHUB_API_URL');
+
+        return rtrim($apiUrl !== '' ? $apiUrl : self::DEFAULT_API_URL, '/') . '/repos/' . $resource;
     }
 
     /** @return array<string, string> */
     private function headers(): array
     {
         return [
-            'Authorization' => 'Bearer ' . $this->settings->get('GITHUB_TOKEN'),
-            'Accept'        => 'application/vnd.github+json',
+            'Authorization'        => 'Bearer ' . $this->setting('GITHUB_TOKEN'),
+            'Accept'               => 'application/vnd.github+json',
             'X-GitHub-Api-Version' => '2022-11-28',
         ];
     }
 
-    /** @param array<string, mixed> $raw */
-    private function mapIssue(array $raw): IssueData
+    /** @param array<mixed> $raw */
+    private function map(array $raw): RemoteIssue
     {
-        $status = match ($raw['state'] ?? 'open') {
-            'closed' => IssueStatus::Closed,
-            default  => IssueStatus::Open,
+        $status = match (true) {
+            self::string($raw, 'state') !== 'closed'              => IssueStatus::Open,
+            self::string($raw, 'state_reason') === 'not_planned' => IssueStatus::Cancelled,
+            default                                              => IssueStatus::Closed,
         };
 
-        $labels = array_map(
-            fn (array $l) => $l['name'],
-            $raw['labels'] ?? [],
-        );
-
-        return new IssueData(
-            externalId:  (string) $raw['id'],
-            number:      $raw['number'] ?? null,
-            title:       $raw['title'] ?? '',
-            status:      $status,
-            url:         $raw['html_url'] ?? null,
-            assignee:    $raw['assignee']['login'] ?? null,
-            labels:      $labels,
-            trackerType: TrackerType::GitHub,
+        return new RemoteIssue(
+            externalId: (string) self::string($raw, 'id'),
+            number: self::int($raw, 'number'),
+            title: (string) self::string($raw, 'title'),
+            status: $status,
+            url: self::string($raw, 'html_url'),
+            assignee: self::string($raw, 'assignee', 'login'),
+            labels: self::names(self::rows($raw, 'labels')),
         );
     }
 }
