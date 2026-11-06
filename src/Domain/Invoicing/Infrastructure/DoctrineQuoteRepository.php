@@ -110,7 +110,8 @@ final class DoctrineQuoteRepository extends ServiceEntityRepository implements Q
     private function listQueryFields(): ListQueryFields
     {
         return new ListQueryFields(
-            search: ['q.number', 'c.name'],
+            search: ['q.number'],
+            fuzzySearch: ['c.name'],
             sort: self::SORT_FIELDS,
             defaultSortBy: 'createdAt',
             status: 'q.status',

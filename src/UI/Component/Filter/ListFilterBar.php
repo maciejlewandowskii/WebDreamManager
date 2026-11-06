@@ -8,8 +8,8 @@ use App\Domain\Customer\Entity\Customer;
 use App\Domain\Customer\Repository\CustomerRepositoryInterface;
 use App\Domain\Project\Entity\Project;
 use App\Domain\Project\Repository\ProjectRepositoryInterface;
+use App\Infrastructure\Listing\ListCriteria;
 use BackedEnum;
-use Symfony\Component\Uid\Uuid;
 use Symfony\UX\TwigComponent\Attribute\AsTwigComponent;
 
 #[AsTwigComponent]
@@ -55,7 +55,7 @@ final class ListFilterBar
     public function getProjects(): array
     {
         $customerId = $this->value('customerId');
-        $customer = Uuid::isValid($customerId) ? $this->customerRepository->findById($customerId) : null;
+        $customer = ListCriteria::isUuid($customerId) ? $this->customerRepository->findById($customerId) : null;
 
         if ($customer !== null) {
             return $this->projectRepository->findByCustomer($customer);

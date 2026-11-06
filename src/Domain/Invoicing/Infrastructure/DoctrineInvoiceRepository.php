@@ -114,7 +114,8 @@ final class DoctrineInvoiceRepository extends ServiceEntityRepository implements
     private function listQueryFields(): ListQueryFields
     {
         return new ListQueryFields(
-            search: ['i.number', 'c.name'],
+            search: ['i.number'],
+            fuzzySearch: ['c.name'],
             sort: self::SORT_FIELDS,
             defaultSortBy: 'issuedAt',
             status: 'i.status',

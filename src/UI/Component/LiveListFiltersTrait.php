@@ -7,7 +7,6 @@ namespace App\UI\Component;
 use App\Infrastructure\Listing\ListCriteria;
 use BackedEnum;
 use DateTimeImmutable;
-use Symfony\Component\Uid\Uuid;
 use Symfony\UX\LiveComponent\Attribute\LiveAction;
 use Symfony\UX\LiveComponent\Attribute\LiveProp;
 
@@ -108,8 +107,8 @@ trait LiveListFiltersTrait
         return new ListCriteria(
             search: $search !== '' ? $search : null,
             status: in_array($this->status, $statusValues, true) ? $this->status : null,
-            customerId: Uuid::isValid($this->customerId) ? $this->customerId : null,
-            projectId: Uuid::isValid($this->projectId) ? $this->projectId : null,
+            customerId: ListCriteria::isUuid($this->customerId) ? $this->customerId : null,
+            projectId: ListCriteria::isUuid($this->projectId) ? $this->projectId : null,
             dateField: array_key_exists($this->dateField, $this->getDateFieldOptions()) ? $this->dateField : null,
             dateFrom: $this->parseFilterDate($this->dateFrom),
             dateTo: $this->parseFilterDate($this->dateTo),

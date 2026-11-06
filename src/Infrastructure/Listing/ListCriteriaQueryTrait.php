@@ -11,16 +11,23 @@ trait ListCriteriaQueryTrait
 {
     private function applyListFilters(QueryBuilder $qb, ListCriteria $criteria, ListQueryFields $fields): void
     {
-        if ($criteria->search !== null && $fields->search !== []) {
+        if ($criteria->search !== null && ($fields->search !== [] || $fields->fuzzySearch !== [])) {
             $conditions = [];
             foreach ($fields->search as $path) {
-                $conditions[] = sprintf('TRGM_MATCH(:listSearch, %s) = true', $path);
                 $conditions[] = sprintf('LOWER(%s) LIKE :listSearchLike', $path);
             }
 
+            foreach ($fields->fuzzySearch as $path) {
+                $conditions[] = sprintf('LOWER(%s) LIKE :listSearchLike', $path);
+                $conditions[] = sprintf('TRGM_MATCH(:listSearch, %s) = true', $path);
+            }
+
             $qb->andWhere(implode(' OR ', $conditions))
-                ->setParameter('listSearch', $criteria->search)
-                ->setParameter('listSearchLike', '%' . mb_strtolower(addcslashes($criteria->search, '%_')) . '%');
+                ->setParameter('listSearchLike', '%' . mb_strtolower(addcslashes($criteria->search, '%_\\')) . '%');
+
+            if ($fields->fuzzySearch !== []) {
+                $qb->setParameter('listSearch', $criteria->search);
+            }
         }
 
         if ($criteria->status !== null && $fields->status !== null) {
