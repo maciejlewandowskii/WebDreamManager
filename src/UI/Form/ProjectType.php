@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\UI\Form;
 
 use App\Domain\Customer\Entity\Customer;
+use App\Domain\Integration\Application\IntegrationStatusService;
 use App\Domain\Customer\Repository\CustomerRepositoryInterface;
 use App\Domain\IssueTracker\Entity\TrackerType;
 use App\Domain\Project\Application\Data\ProjectData;
@@ -27,6 +28,7 @@ final class ProjectType extends AbstractType
 {
     public function __construct(
         private readonly CustomerRepositoryInterface $customerRepository,
+        private readonly IntegrationStatusService $integrations
     ) {
     }
 
@@ -34,6 +36,9 @@ final class ProjectType extends AbstractType
     {
         $data = $options['data'] ?? null;
         $currentCustomerId = $data instanceof ProjectData ? $data->customer?->getId() : null;
+
+        $data    = $builder->getData();
+        $current = $data instanceof ProjectData ? $data->trackerType : TrackerType::None;
 
         $builder
             ->add('name', TextType::class, [
@@ -63,6 +68,7 @@ final class ProjectType extends AbstractType
             ])
             ->add('trackerType', EnumType::class, [
                 'class'        => TrackerType::class,
+                'choices'      => $this->availableTrackers($current),
                 'label'        => 'Issue Tracker',
                 'empty_data'   => TrackerType::None->value,
                 'choice_label' => static fn (TrackerType $type): string => $type->label(),
@@ -110,6 +116,19 @@ final class ProjectType extends AbstractType
                 ->atPath('trackerResource')
                 ->addViolation();
         }
+    }
+
+    /** @return TrackerType[] */
+    private function availableTrackers(TrackerType $current): array
+    {
+        $types = [];
+        foreach (TrackerType::cases() as $type) {
+            if ($type === TrackerType::None || $type === $current || $this->integrations->isEnabled($type->value)) {
+                $types[] = $type;
+            }
+        }
+
+        return $types;
     }
 
     private static function resourceHelp(): string
