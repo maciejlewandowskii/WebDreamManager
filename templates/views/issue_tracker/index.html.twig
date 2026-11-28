@@ -1,0 +1,18 @@
+{% extends 'layout.html.twig' %}
+
+{% block title %}Issues — WebDream Manager{% endblock %}
+
+{% block content %}
+    {% set actions %}
+        <form method="post" action="{{ path('app_issue_sync') }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('sync_issues') }}">
+            <twig:Button variant="secondary" type="submit">
+                {{ ux_icon('tabler:refresh', {class: 'w-4 h-4'}) }}
+                Sync All
+            </twig:Button>
+        </form>
+    {% endset %}
+    <twig:layout:PageHeader title="Issues" :actions="actions"/>
+
+    {{ component('IssueList') }}
+{% endblock %}

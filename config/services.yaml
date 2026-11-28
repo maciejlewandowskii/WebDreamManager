@@ -4,6 +4,8 @@ parameters:
     customer_files_dir: '%kernel.project_dir%/var/customer_files'
     app.github_repo_default: ''
     app.github_repo: '%env(default:app.github_repo_default:GITHUB_REPO)%'
+    app.issue_tracker_sync_interval_default: 30
+    app.issue_tracker_sync_interval: '%env(int:default:app.issue_tracker_sync_interval_default:ISSUE_TRACKER_SYNC_INTERVAL_MINUTES)%'
 
 services:
     _defaults:

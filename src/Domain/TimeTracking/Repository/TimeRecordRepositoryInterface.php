@@ -69,6 +69,12 @@ interface TimeRecordRepositoryInterface
     /** @return array{spent: float} */
     public function sumHoursByMonthForUser(int $year, int $month, User $user): array;
 
+    /**
+     * @param string[] $externalIssueIds
+     * @return array<string, float>
+     */
+    public function sumSpentHoursByExternalIssues(array $externalIssueIds): array;
+
     public function save(TimeRecord $record, bool $flush = true): void;
 
     public function remove(TimeRecord $record, bool $flush = true): void;

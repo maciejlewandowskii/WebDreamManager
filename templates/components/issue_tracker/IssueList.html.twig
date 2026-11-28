@@ -1,0 +1,114 @@
+<div {{ attributes.defaults({'data-action': 'time-record:mutated@document->live#$render'}) }}>
+    {% set compact = this.compact %}
+    {% set scoped = this.projectScoped %}
+
+    {% if not compact %}
+        <div class="flex items-center justify-between gap-3 flex-wrap border-b border-[var(--color-outline-variant)] px-8 py-4">
+            <div class="flex items-center gap-3 flex-wrap">
+                <div class="search-wrap max-w-80">
+                    {{ ux_icon('tabler:search', {class: 'w-4 h-4'}) }}
+                    <input type="search"
+                           class="form-input pl-9"
+                           placeholder="Search issues…"
+                           value="{{ this.search }}"
+                           data-model="debounce(400)|search">
+                </div>
+                {% if not scoped %}
+                    <select class="form-select" data-model="filterProjectId">
+                        <option value="">All projects</option>
+                        {% for project in this.projects %}
+                            <option value="{{ project.id }}" {{ this.filterProjectId == project.id ? 'selected' }}>{{ project.name }}</option>
+                        {% endfor %}
+                    </select>
+                {% endif %}
+            </div>
+
+            <div class="flex items-center gap-1 bg-[var(--color-surface-variant)] p-1 rounded-md">
+                {% for value, label in {open: 'Open', closed: 'Closed', all: 'All'} %}
+                    <button type="button"
+                            data-action="live#action"
+                            data-live-action-param="setStatus"
+                            data-live-status-param="{{ value }}"
+                            class="cursor-pointer px-3 py-1 text-sm rounded transition-colors {{ this.status == value ? 'bg-[var(--color-surface)] shadow-sm font-medium' : 'text-[var(--color-on-surface-variant)] hover:text-[var(--color-on-surface)]' }}">
+                        {{ label }}
+                    </button>
+                {% endfor %}
+            </div>
+        </div>
+    {% endif %}
+
+    <table class="data-table">
+        <thead>
+        <tr>
+            <th>#</th>
+            <th>Title</th>
+            {% if not scoped %}<th>Project</th>{% endif %}
+            <th>Status</th>
+            <th>Assignee</th>
+            <th>Tracked</th>
+            <th></th>
+        </tr>
+        </thead>
+        <tbody>
+        {% for issue in this.issues %}
+            {% set tracked = this.trackedHours(issue) %}
+            <tr>
+                <td class="[font-family:var(--font-mono)] text-[0.8125rem] [color:var(--color-on-surface-variant)] whitespace-nowrap">
+                    {{ ux_icon(issue.trackerType.icon(), {class: 'w-3.5 h-3.5 inline'}) }}
+                    {{ issue.externalNumber ? '#' ~ issue.externalNumber : '—' }}
+                </td>
+                <td>
+                    <div class="font-medium">{{ issue.title }}</div>
+                    {% if issue.labels %}
+                        <div class="flex flex-wrap gap-1 mt-1">
+                            {% for label in issue.labels %}
+                                <span class="badge badge-outline">{{ label }}</span>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                    {% if issue.quote %}
+                        <a href="{{ path('app_quote_show', {id: issue.quote.id}) }}"
+                           class="text-xs [color:var(--color-on-surface-variant)] hover:underline">
+                            From quote {{ issue.quote.number }}
+                        </a>
+                    {% endif %}
+                </td>
+                {% if not scoped %}
+                    <td>
+                        <a href="{{ path('app_project_issues', {id: issue.project.id}) }}"
+                           class="[color:var(--color-on-surface-variant)] [text-decoration:none] hover:underline">
+                            {{ issue.project.name }}
+                        </a>
+                    </td>
+                {% endif %}
+                <td><twig:Badge variant="{{ issue.status.badgeVariant() }}">{{ issue.status.label() }}</twig:Badge></td>
+                <td class="[color:var(--color-on-surface-variant)]">{{ issue.assignee ?? '—' }}</td>
+                <td class="[font-family:var(--font-mono)] text-[0.8125rem]">
+                    {{ tracked is not null ? tracked|number_format(2) ~ 'h' : '—' }}
+                </td>
+                <td class="text-right whitespace-nowrap">
+                    {% if issue.status.isOpen() %}
+                        <a href="{{ path('app_time_new', {issue: issue.id}) }}" class="btn btn-ghost btn-sm"
+                           data-turbo-frame="modal" data-modal-title="Log Time" title="Log time">
+                            {{ ux_icon('tabler:clock', {class: 'w-4 h-4'}) }}
+                        </a>
+                    {% endif %}
+                    {% if issue.url %}
+                        <a href="{{ issue.url }}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm"
+                           title="Open in {{ issue.trackerType.label() }}">
+                            {{ ux_icon('tabler:external-link', {class: 'w-4 h-4'}) }}
+                        </a>
+                    {% endif %}
+                </td>
+            </tr>
+        {% else %}
+            <twig:EmptyState colspan="{{ scoped ? 6 : 7 }}"
+                             message="{{ this.search != '' or this.status != 'all' ? 'No issues match your filters.' : 'No issues synced yet.' }}"/>
+        {% endfor %}
+        </tbody>
+    </table>
+
+    {% if not compact %}
+        <twig:Pagination :page="this.page" :totalPages="this.totalPages" :total="this.total" label="issues" labelSingular="issue"/>
+    {% endif %}
+</div>

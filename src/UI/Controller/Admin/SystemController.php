@@ -35,6 +35,9 @@ final class SystemController extends AppController
         'pdf' => [
             'PDF_SHOW_COMPANY_ADDRESS' => ['label' => 'Show company address on PDFs', 'type' => 'boolean'],
         ],
+        'issue_tracker' => [
+            'ISSUE_TRACKER_SYNC_INTERVAL_MINUTES' => ['label' => 'Issue sync interval (minutes)', 'type' => 'text'],
+        ],
     ];
 
     /**
@@ -147,8 +150,9 @@ final class SystemController extends AppController
             'section'      => 'settings',
             'groups'       => $current,
             'group_labels' => [
-                'company' => 'Company',
-                'pdf'     => 'PDF',
+                'company'       => 'Company',
+                'pdf'           => 'PDF',
+                'issue_tracker' => 'Issue Trackers',
             ],
         ]);
     }

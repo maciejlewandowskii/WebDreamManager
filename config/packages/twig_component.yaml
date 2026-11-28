@@ -9,5 +9,6 @@ twig_component:
         App\UI\Component\Project\: 'components/project/'
         App\UI\Component\Invoicing\: 'components/invoicing/'
         App\UI\Component\TimeTracking\: 'components/time_tracking/'
+        App\UI\Component\IssueTracker\: 'components/issue_tracker/'
         App\UI\Component\Admin\: 'components/admin/'
         App\UI\Component\Logging\: 'components/logging/'

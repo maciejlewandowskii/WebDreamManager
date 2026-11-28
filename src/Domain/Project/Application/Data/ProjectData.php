@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Project\Application\Data;
 
 use App\Domain\Customer\Entity\Customer;
+use App\Domain\IssueTracker\Entity\TrackerType;
 use App\Domain\Project\Entity\Project;
 use App\Domain\Project\Entity\ProjectStatus;
 use Symfony\Component\Validator\Constraints as Assert;
@@ -24,6 +25,8 @@ final class ProjectData
     #[Assert\Url(requireTld: true)]
     #[Assert\Length(max: 500)]
     public ?string $websiteUrl = null;
+    public TrackerType $trackerType = TrackerType::None;
+    public ?string $trackerResource = null;
 
     #[Assert\Length(max: 500)]
     public ?string $githubRepository = null;
@@ -35,13 +38,14 @@ final class ProjectData
     public static function fromEntity(Project $project): self
     {
         $data = new self();
-        $data->name             = $project->getName();
-        $data->customer         = $project->getCustomer();
-        $data->status           = $project->getStatus();
-        $data->description      = $project->getDescription();
-        $data->websiteUrl       = $project->getWebsiteUrl();
-        $data->githubRepository = $project->getGithubRepository();
-        $data->budget           = $project->getBudget() !== null ? (float) $project->getBudget() : null;
+        $data->name            = $project->getName();
+        $data->customer        = $project->getCustomer();
+        $data->status          = $project->getStatus();
+        $data->description     = $project->getDescription();
+        $data->websiteUrl      = $project->getWebsiteUrl();
+        $data->trackerType     = $project->getTrackerType();
+        $data->trackerResource = $project->getTrackerResource();
+        $data->budget          = $project->getBudget() !== null ? (float) $project->getBudget() : null;
 
         return $data;
     }
@@ -55,7 +59,8 @@ final class ProjectData
         $project->setStatus($this->status);
         $project->setDescription($this->description !== '' ? $this->description : null);
         $project->setWebsiteUrl($this->websiteUrl !== '' ? $this->websiteUrl : null);
-        $project->setGithubRepository($this->githubRepository !== '' ? $this->githubRepository : null);
+        $project->setTrackerType($this->trackerType);
+        $project->setTrackerResource($this->trackerResource !== '' ? $this->trackerResource : null);
         $project->setBudget($this->budget !== null ? (string) $this->budget : null);
     }
 }

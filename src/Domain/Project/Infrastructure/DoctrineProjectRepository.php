@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Project\Infrastructure;
 
 use App\Domain\Customer\Entity\Customer;
+use App\Domain\IssueTracker\Entity\TrackerType;
 use App\Domain\Project\Entity\Project;
 use App\Domain\Project\Repository\ProjectRepositoryInterface;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
@@ -52,6 +53,18 @@ final class DoctrineProjectRepository extends ServiceEntityRepository implements
             ->where('p.customer = :customer')
             ->setParameter('customer', $customer)
             ->orderBy('p.createdAt', 'DESC')
+            ->getQuery()
+            ->getResult();
+    }
+
+    public function findWithTracker(): array
+    {
+        return $this->createQueryBuilder('p')
+            ->where('p.trackerType != :none')
+            ->andWhere('p.trackerResource IS NOT NULL')
+            ->andWhere("p.trackerResource != ''")
+            ->setParameter('none', TrackerType::None->value)
+            ->orderBy('p.name', 'ASC')
             ->getQuery()
             ->getResult();
     }

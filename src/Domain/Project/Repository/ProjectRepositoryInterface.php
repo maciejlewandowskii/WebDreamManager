@@ -25,6 +25,9 @@ interface ProjectRepositoryInterface
 
     public function countFiltered(?string $search): int;
 
+    /** @return Project[] */
+    public function findWithTracker(): array;
+
     public function save(Project $project, bool $flush = true): void;
 
     public function remove(Project $project, bool $flush = true): void;

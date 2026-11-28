@@ -259,6 +259,29 @@ final class DoctrineTimeRecordRepository extends ServiceEntityRepository impleme
         return ['spent' => (float) $row['spent']];
     }
 
+    public function sumSpentHoursByExternalIssues(array $externalIssueIds): array
+    {
+        if ($externalIssueIds === []) {
+            return [];
+        }
+
+        /** @var array<int, array{issueId: string, spent: string}> $rows */
+        $rows = $this->createQueryBuilder('t')
+            ->select('IDENTITY(t.externalIssue) AS issueId, COALESCE(SUM(t.spentHours), 0) AS spent')
+            ->where('t.externalIssue IN (:ids)')
+            ->setParameter('ids', $externalIssueIds)
+            ->groupBy('t.externalIssue')
+            ->getQuery()
+            ->getArrayResult();
+
+        $sums = [];
+        foreach ($rows as $row) {
+            $sums[$row['issueId']] = (float) $row['spent'];
+        }
+
+        return $sums;
+    }
+
     public function save(TimeRecord $record, bool $flush = true): void
     {
         $this->getEntityManager()->persist($record);
