@@ -19,6 +19,7 @@ final class UniqueField extends Constraint
         public readonly string $field,
         public readonly string $idProperty = 'id',
         public readonly string $message = 'This value is already used.',
+        public readonly bool $caseInsensitive = false,
         ?array $groups = null,
         mixed $payload = null,
     ) {

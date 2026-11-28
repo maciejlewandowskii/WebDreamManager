@@ -9,7 +9,7 @@ use App\Domain\Identity\Entity\User;
 use App\Infrastructure\Validator\UniqueField;
 use Symfony\Component\Validator\Constraints as Assert;
 
-#[UniqueField(entityClass: User::class, field: 'email', message: 'This email is already used by another user.')]
+#[UniqueField(entityClass: User::class, field: 'email', message: 'This email is already used by another user.', caseInsensitive: true)]
 final class UserAdminData
 {
     public ?string $id = null;
