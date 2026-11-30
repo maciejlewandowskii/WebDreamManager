@@ -16,3 +16,5 @@ framework:
             Symfony\Component\Mailer\Messenger\SendEmailMessage: async
             App\Infrastructure\Messenger\Notification\DispatchNotificationMessage: async
             App\Infrastructure\Messenger\IssueTracker\SyncProjectIssuesMessage: async
+            App\Infrastructure\Messenger\RecurringInvoice\GenerateRecurringInvoiceMessage: async
+            App\Infrastructure\Messenger\RecurringInvoice\DeliverRecurringInvoiceMessage: async

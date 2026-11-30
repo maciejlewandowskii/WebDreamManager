@@ -31,7 +31,7 @@ services:
   worker:
     image: ghcr.io/maciejlewandowskii/webdreammanager:latest
     restart: unless-stopped
-    command: ["php", "bin/console", "messenger:consume", "async", "scheduler_issue_tracker", "failed", "--time-limit=3600", "--memory-limit=128M", "-vv"]
+    command: ["php", "bin/console", "messenger:consume", "async", "scheduler_issue_tracker", "scheduler_recurring_invoices", "failed", "--time-limit=3600", "--memory-limit=128M", "-vv"]
     env_file:
       - path: .env.prod
     extra_hosts:

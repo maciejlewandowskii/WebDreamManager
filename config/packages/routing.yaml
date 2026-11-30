@@ -1,6 +1,7 @@
 framework:
     router:
         utf8: true
+        default_uri: '%env(default::DEFAULT_URI)%'
 
 when@prod:
     framework:

@@ -1,0 +1,291 @@
+{% set sectionTitle = 'text-sm font-semibold [color:var(--color-on-surface)] [margin:0_0_1rem_0]' %}
+{% set hint = 'text-xs [color:var(--color-on-surface-variant)] [margin-top:0.25rem]' %}
+<div {{ attributes }} class="[max-width:900px] [margin:0_auto]">
+
+    <section class="[margin-bottom:2rem]">
+        <h3 class="{{ sectionTitle }}">{{ 'recurring_invoice.section.general'|trans }}</h3>
+        <div class="[display:grid] [grid-template-columns:1fr_1fr_1fr] [gap:1rem]">
+            <div class="[grid-column:1_/_-1]">
+                <label class="form-label">{{ 'recurring_invoice.field.name'|trans }} *</label>
+                <input type="text" class="form-input editor-field" value="{{ name }}" data-model="name"
+                       placeholder="{{ 'recurring_invoice.placeholder.name'|trans }}">
+                <twig:FieldErrors :messages="this.getErrors('name')"/>
+            </div>
+            <div>
+                <label class="form-label">{{ 'recurring_invoice.field.customer'|trans }} *</label>
+                <select class="form-select" data-model="customerId">
+                    <option value="">{{ 'recurring_invoice.placeholder.select'|trans }}</option>
+                    {% for customer in this.availableCustomers %}
+                        <option value="{{ customer.id }}" {{ customerId == customer.id ? 'selected' }}>{{ customer.name }}</option>
+                    {% endfor %}
+                </select>
+                <twig:FieldErrors :messages="this.getErrors('customerId')"/>
+            </div>
+            <div>
+                <label class="form-label">{{ 'recurring_invoice.field.project'|trans }}</label>
+                <select class="form-select" data-model="projectId">
+                    <option value="">{{ 'recurring_invoice.placeholder.none'|trans }}</option>
+                    {% for project in this.availableProjects %}
+                        <option value="{{ project.id }}" {{ projectId == project.id ? 'selected' }}>{{ project.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label class="form-label">{{ 'recurring_invoice.field.currency'|trans }}</label>
+                <select class="form-select" data-model="currency">
+                    {% for c in ['PLN', 'EUR', 'USD', 'GBP'] %}
+                        <option value="{{ c }}" {{ currency == c ? 'selected' }}>{{ c }}</option>
+                    {% endfor %}
+                </select>
+                <twig:FieldErrors :messages="this.getErrors('currency')"/>
+            </div>
+            <div>
+                <label class="form-label">{{ 'recurring_invoice.field.default_tax_rate'|trans }}</label>
+                <input type="number" class="form-input editor-field" value="{{ defaultTaxRate }}"
+                       data-model="defaultTaxRate" min="0" max="100" step="1">
+                <twig:FieldErrors :messages="this.getErrors('defaultTaxRate')"/>
+            </div>
+            <div>
+                <label class="form-label">{{ 'recurring_invoice.field.locale'|trans }}</label>
+                <select class="form-select" data-model="locale">
+                    {% for l in this.locales %}
+                        <option value="{{ l }}" {{ locale == l ? 'selected' }}>{{ ('recurring_invoice.locale.' ~ l)|trans }}</option>
+                    {% endfor %}
+                </select>
+                <p class="{{ hint }}">{{ 'recurring_invoice.hint.locale'|trans }}</p>
+            </div>
+        </div>
+    </section>
+
+    <section class="[margin-bottom:2rem]">
+        <h3 class="{{ sectionTitle }}">{{ 'recurring_invoice.section.items'|trans }}</h3>
+        <table class="editor-table [margin-bottom:0.5rem]">
+            <thead>
+            <tr>
+                <th class="[width:42%]">{{ 'recurring_invoice.item.description'|trans }}</th>
+                <th class="[width:12%]">{{ 'recurring_invoice.item.quantity'|trans }}</th>
+                <th class="[width:8%]">{{ 'recurring_invoice.item.unit'|trans }}</th>
+                <th class="[width:15%]">{{ 'recurring_invoice.item.unit_price'|trans }}</th>
+                <th class="[width:10%]">{{ 'recurring_invoice.item.tax_rate'|trans }}</th>
+                <th class="[width:10%] text-right">{{ 'recurring_invoice.item.net_total'|trans }}</th>
+                <th class="[width:3%]"></th>
+            </tr>
+            </thead>
+            <tbody>
+            {% for i, item in items %}
+                <tr>
+                    <td>
+                        <input type="text" class="editor-field" value="{{ item.description }}"
+                               data-model="items[{{ i }}][description]"
+                               placeholder="{{ 'recurring_invoice.placeholder.description'|trans }}">
+                        {% if '{' in item.description %}
+                            <p class="{{ hint }}">{{ ux_icon('tabler:eye', {class: 'inline w-3 h-3'}) }} {{ this.previewText(item.description) }}</p>
+                        {% endif %}
+                        <twig:FieldErrors :messages="this.getErrors('items[' ~ i ~ '][description]')"/>
+                    </td>
+                    <td>
+                        <input type="number" class="editor-field" value="{{ item.quantity }}"
+                               data-model="items[{{ i }}][quantity]" min="0" step="0.01">
+                        <twig:FieldErrors :messages="this.getErrors('items[' ~ i ~ '][quantity]')"/>
+                    </td>
+                    <td>
+                        <select class="editor-field" data-model="items[{{ i }}][unit]">
+                            {% for u in ['unit', 'h', 'pcs', 'day', 'month'] %}
+                                <option value="{{ u }}" {{ (item.unit ?? 'unit') == u ? 'selected' }}>{{ u }}</option>
+                            {% endfor %}
+                        </select>
+                        <twig:FieldErrors :messages="this.getErrors('items[' ~ i ~ '][unit]')"/>
+                    </td>
+                    <td>
+                        <input type="number" class="editor-field" value="{{ item.unitPrice }}"
+                               data-model="items[{{ i }}][unitPrice]" min="0" step="0.01">
+                        <twig:FieldErrors :messages="this.getErrors('items[' ~ i ~ '][unitPrice]')"/>
+                    </td>
+                    <td>
+                        <input type="number" class="editor-field" value="{{ item.taxRate }}"
+                               data-model="items[{{ i }}][taxRate]" min="0" max="100" step="1">
+                        <twig:FieldErrors :messages="this.getErrors('items[' ~ i ~ '][taxRate]')"/>
+                    </td>
+                    <td class="text-right [padding:0.5rem_0.75rem] [font-family:var(--font-mono)] text-[0.8125rem] [color:var(--color-on-surface-variant)] whitespace-nowrap">
+                        {{ (item.quantity * item.unitPrice)|number_format(2, '.', ' ') }}
+                    </td>
+                    <td class="text-center">
+                        <button type="button" data-action="live#action" data-live-action-param="removeItem"
+                                data-live-index-param="{{ i }}" class="btn btn-ghost btn-icon [color:var(--color-error)]"
+                                title="{{ 'recurring_invoice.action.remove_line'|trans }}">
+                            {{ ux_icon('tabler:x', {class: 'w-3 h-3'}) }}
+                        </button>
+                    </td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        <twig:FieldErrors :messages="this.getErrors('items')"/>
+
+        <div class="flex items-start justify-between [gap:1.5rem] [margin-top:0.5rem]">
+            <div>
+                <button type="button" data-action="live#action" data-live-action-param="addItem" class="btn btn-ghost btn-sm">
+                    {{ ux_icon('tabler:plus', {class: 'w-4 h-4'}) }}
+                    {{ 'recurring_invoice.action.add_line'|trans }}
+                </button>
+                <p class="{{ hint }} [max-width:420px]">
+                    {{ 'recurring_invoice.hint.placeholders'|trans }}
+                    {% for placeholder in this.placeholders %}
+                        <code class="[font-family:var(--font-mono)] [color:var(--color-on-surface)]">{{ placeholder }}</code>{{ not loop.last ? ' ' }}
+                    {% endfor %}
+                </p>
+            </div>
+            <div class="editor-totals [min-width:280px]">
+                <div class="editor-totals-row">
+                    <span>{{ 'recurring_invoice.total.net'|trans }}</span>
+                    <span class="[font-family:var(--font-mono)]">{{ this.netTotal|number_format(2, '.', ' ') }} {{ currency }}</span>
+                </div>
+                <div class="editor-totals-row">
+                    <span>{{ 'recurring_invoice.total.tax'|trans }}</span>
+                    <span class="[font-family:var(--font-mono)]">{{ this.taxTotal|number_format(2, '.', ' ') }} {{ currency }}</span>
+                </div>
+                <div class="editor-totals-row gross">
+                    <span>{{ 'recurring_invoice.total.gross'|trans }}</span>
+                    <span class="[font-family:var(--font-mono)]">{{ this.grossTotal|number_format(2, '.', ' ') }} {{ currency }}</span>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="[margin-bottom:2rem] [padding-top:1.5rem] [border-top:1px_solid_var(--color-outline-variant)]">
+        <h3 class="{{ sectionTitle }}">{{ 'recurring_invoice.section.schedule'|trans }}</h3>
+        <div class="[display:grid] [grid-template-columns:1fr_1fr_1fr] [gap:1rem]">
+            <div>
+                <label class="form-label">{{ 'recurring_invoice.field.frequency'|trans }}</label>
+                <select class="form-select" data-model="frequency">
+                    {% for f in this.frequencies %}
+                        <option value="{{ f.value }}" {{ frequency == f.value ? 'selected' }}>{{ f.translationKey|trans }}</option>
+                    {% endfor %}
+                </select>
+                <twig:FieldErrors :messages="this.getErrors('frequency')"/>
+            </div>
+            <div>
+                <label class="form-label">{{ 'recurring_invoice.field.interval'|trans }}</label>
+                <input type="number" class="form-input editor-field" value="{{ intervalCount }}" data-model="intervalCount" min="1" max="24" step="1">
+                <p class="{{ hint }}">{{ 'recurring_invoice.schedule.every'|trans({frequency: frequency, interval: intervalCount matches '/^\\d+$/' ? intervalCount * 1 : 1}) }}</p>
+                <twig:FieldErrors :messages="this.getErrors('intervalCount')"/>
+            </div>
+            <div>
+                {% if not this.weekly %}
+                    <label class="form-label">{{ 'recurring_invoice.field.day_of_month'|trans }}</label>
+                    <input type="number" class="form-input editor-field" value="{{ dayOfMonth }}" data-model="dayOfMonth" min="1" max="31" step="1">
+                    <p class="{{ hint }}">{{ 'recurring_invoice.hint.day_of_month'|trans }}</p>
+                    <twig:FieldErrors :messages="this.getErrors('dayOfMonth')"/>
+                {% else %}
+                    <label class="form-label">{{ 'recurring_invoice.field.day_of_month'|trans }}</label>
+                    <p class="{{ hint }} [margin-top:0.625rem]">{{ 'recurring_invoice.hint.weekly'|trans }}</p>
+                {% endif %}
+            </div>
+            <div>
+                <label class="form-label">{{ 'recurring_invoice.field.start_date'|trans }} *</label>
+                <input type="date" class="form-input editor-field" value="{{ startDate }}" data-model="startDate">
+                <twig:FieldErrors :messages="this.getErrors('startDate')"/>
+            </div>
+            <div>
+                <label class="form-label">{{ 'recurring_invoice.field.end_date'|trans }}</label>
+                <input type="date" class="form-input editor-field" value="{{ endDate }}" data-model="endDate">
+                <twig:FieldErrors :messages="this.getErrors('endDate')"/>
+            </div>
+            <div>
+                <label class="form-label">{{ 'recurring_invoice.field.max_occurrences'|trans }}</label>
+                <input type="number" class="form-input editor-field" value="{{ maxOccurrences }}" data-model="maxOccurrences" min="1" step="1"
+                       placeholder="{{ 'recurring_invoice.placeholder.unlimited'|trans }}">
+                <twig:FieldErrors :messages="this.getErrors('maxOccurrences')"/>
+            </div>
+            <div class="[grid-column:1_/_-1]">
+                <label class="form-label">{{ 'recurring_invoice.field.billing_timing'|trans }}</label>
+                <select class="form-select [max-width:420px]" data-model="billingTiming">
+                    {% for t in this.billingTimings %}
+                        <option value="{{ t.value }}" {{ billingTiming == t.value ? 'selected' }}>{{ t.translationKey|trans }}</option>
+                    {% endfor %}
+                </select>
+                <p class="{{ hint }}">{{ 'recurring_invoice.hint.billing_timing'|trans }}</p>
+                <twig:FieldErrors :messages="this.getErrors('billingTiming')"/>
+            </div>
+        </div>
+
+        {% set upcomingRuns = this.upcomingRuns %}
+        <div class="card [margin-top:1rem]">
+            <div class="card-header text-sm font-medium">
+                {{ ux_icon('tabler:calendar', {class: 'inline h-4 w-4'}) }}
+                {{ 'recurring_invoice.preview.title'|trans }}
+            </div>
+            <div class="card-body [padding:0]">
+                {% for run in upcomingRuns %}
+                    <div class="flex items-center justify-between [padding:0.5rem_1rem] [border-bottom:1px_solid_var(--color-outline-variant)] last:[border-bottom:none] text-[0.8125rem]">
+                        <span class="[font-family:var(--font-mono)] font-medium">{{ run.date|date('d.m.Y') }}</span>
+                        <span class="[color:var(--color-on-surface-variant)]">
+                            {{ 'recurring_invoice.preview.period'|trans({start: run.period.start|date('d.m.Y'), end: run.period.end|date('d.m.Y')}) }}
+                        </span>
+                    </div>
+                {% else %}
+                    <div class="[padding:0.75rem] text-[0.8125rem] [color:var(--color-on-surface-variant)] text-center">
+                        {{ 'recurring_invoice.preview.none'|trans }}
+                    </div>
+                {% endfor %}
+            </div>
+        </div>
+    </section>
+
+    <section class="[margin-bottom:1.5rem] [padding-top:1.5rem] [border-top:1px_solid_var(--color-outline-variant)]">
+        <h3 class="{{ sectionTitle }}">{{ 'recurring_invoice.section.issuing'|trans }}</h3>
+        <div class="[display:grid] [grid-template-columns:1fr_1fr] [gap:1rem]">
+            <div>
+                <label class="form-label">{{ 'recurring_invoice.field.issue_mode'|trans }}</label>
+                <select class="form-select" data-model="issueMode">
+                    {% for m in this.issueModes %}
+                        <option value="{{ m.value }}" {{ issueMode == m.value ? 'selected' }}>{{ m.translationKey|trans }}</option>
+                    {% endfor %}
+                </select>
+                <twig:FieldErrors :messages="this.getErrors('issueMode')"/>
+            </div>
+            <div class="[padding-top:1.75rem]">
+                {% if this.issuing %}
+                    <label class="toggle-label">
+                        <input type="checkbox" class="toggle-input" {{ sendEmail ? 'checked' }} data-model="sendEmail">
+                        <span class="toggle-track"></span>
+                        <span class="text-sm [color:var(--color-on-surface)]">{{ 'recurring_invoice.field.send_email'|trans }}</span>
+                    </label>
+                    <p class="{{ hint }}">{{ 'recurring_invoice.hint.send_email'|trans }}</p>
+                {% else %}
+                    <p class="{{ hint }}">{{ 'recurring_invoice.hint.draft'|trans }}</p>
+                {% endif %}
+            </div>
+            <div>
+                <label class="form-label">{{ 'recurring_invoice.field.payment_due_days'|trans }}</label>
+                <input type="number" class="form-input editor-field" value="{{ paymentDueDays }}" data-model="paymentDueDays" min="0" max="365" step="1">
+                <twig:FieldErrors :messages="this.getErrors('paymentDueDays')"/>
+            </div>
+            <div>
+                <label class="form-label">{{ 'recurring_invoice.field.payment_terms'|trans }}</label>
+                <input type="text" class="form-input editor-field" value="{{ paymentTerms }}" data-model="paymentTerms"
+                       placeholder="{{ 'recurring_invoice.placeholder.payment_terms'|trans }}">
+            </div>
+            <div class="[grid-column:1_/_-1]">
+                <label class="form-label">{{ 'recurring_invoice.field.bank_account'|trans }}</label>
+                <input type="text" class="form-input editor-field" value="{{ bankAccount }}" data-model="bankAccount" placeholder="PL00 0000 0000 …">
+                <twig:FieldErrors :messages="this.getErrors('bankAccount')"/>
+            </div>
+            <div class="[grid-column:1_/_-1]">
+                <label class="form-label">{{ 'recurring_invoice.field.notes'|trans }}</label>
+                <textarea class="form-textarea editor-field" data-model="notes" rows="2"
+                          placeholder="{{ 'recurring_invoice.placeholder.notes'|trans }}">{{ notes }}</textarea>
+            </div>
+        </div>
+    </section>
+
+    {% if this.hasErrors %}
+        <p class="form-error [margin-top:1.5rem] text-right">{{ 'recurring_invoice.form.has_errors'|trans }}</p>
+    {% endif %}
+    <div class="[margin-top:1.5rem] flex [gap:0.5rem] [justify-content:flex-end]">
+        <button type="button" data-action="live#action" data-live-action-param="save" class="btn btn-primary">
+            {{ ux_icon('tabler:device-floppy', {class: 'w-4 h-4'}) }}
+            {{ 'recurring_invoice.action.save'|trans }}
+        </button>
+    </div>
+</div>

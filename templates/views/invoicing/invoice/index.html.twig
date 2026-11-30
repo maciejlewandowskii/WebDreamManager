@@ -4,6 +4,10 @@
 
 {% block content %}
     {% set actions %}
+        <twig:Button variant="secondary" href="{{ path('app_recurring_invoice_index') }}">
+            {{ ux_icon('tabler:repeat', {class: 'w-4 h-4'}) }}
+            {{ 'recurring_invoice.title.index'|trans }}
+        </twig:Button>
         <twig:Button variant="secondary" href="{{ path('app_invoice_from_time_tracking') }}" data-turbo-frame="modal"
                      data-modal-title="Invoice from Time Tracking">
             {{ ux_icon('tabler:clock-dollar', {class: 'w-4 h-4'}) }}
