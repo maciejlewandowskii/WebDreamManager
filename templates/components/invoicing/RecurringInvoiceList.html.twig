@@ -1,0 +1,77 @@
+<div {{ attributes }}>
+    {% if not compact %}
+        <div class="flex items-center gap-3 border-b border-[var(--color-outline-variant)] px-8 py-4">
+            <div class="search-wrap max-w-80 flex-1">
+                {{ ux_icon('tabler:search', {class: 'w-4 h-4'}) }}
+                <input type="search"
+                       class="form-input pl-9"
+                       placeholder="{{ 'recurring_invoice.list.search'|trans }}"
+                       value="{{ this.search }}"
+                       data-model="debounce(400)|search">
+            </div>
+            <select class="form-select [max-width:200px]" data-model="status">
+                <option value="">{{ 'recurring_invoice.list.all_statuses'|trans }}</option>
+                {% for status in this.statuses %}
+                    <option value="{{ status.value }}" {{ this.status == status.value ? 'selected' }}>{{ status.translationKey|trans }}</option>
+                {% endfor %}
+            </select>
+        </div>
+    {% endif %}
+
+    <table class="data-table">
+        <thead>
+        <tr>
+            <th>{{ 'recurring_invoice.field.name'|trans }}</th>
+            {% if not compact %}<th>{{ 'recurring_invoice.field.customer'|trans }}</th>{% endif %}
+            <th>{{ 'recurring_invoice.field.schedule'|trans }}</th>
+            <th>{{ 'recurring_invoice.field.amount'|trans }}</th>
+            <th>{{ 'recurring_invoice.field.next_run'|trans }}</th>
+            <th>{{ 'recurring_invoice.field.status'|trans }}</th>
+            <th></th>
+        </tr>
+        </thead>
+        <tbody>
+        {% for recurringInvoice in this.recurringInvoices %}
+            <tr>
+                <td>
+                    <a href="{{ path('app_recurring_invoice_show', {id: recurringInvoice.id}) }}"
+                       class="[color:var(--color-on-surface)] [text-decoration:none] font-medium">
+                        {{ recurringInvoice.name }}
+                    </a>
+                    {% if recurringInvoice.project %}
+                        <div class="text-xs [color:var(--color-on-surface-variant)]">{{ recurringInvoice.project.name }}</div>
+                    {% endif %}
+                </td>
+                {% if not compact %}<td>{{ recurringInvoice.customer.name }}</td>{% endif %}
+                <td class="text-[0.8125rem] [color:var(--color-on-surface-variant)]">
+                    <twig:RecurrenceSummary frequency="{{ recurringInvoice.frequency.value }}"
+                                            :interval="recurringInvoice.intervalCount"
+                                            :day="recurringInvoice.dayOfMonth"/>
+                </td>
+                <td class="[font-family:var(--font-mono)] text-[0.8125rem] font-bold whitespace-nowrap">
+                    {{ recurringInvoice.grossTotal|number_format(2, '.', ' ') }} {{ recurringInvoice.currency }}
+                </td>
+                <td class="[font-family:var(--font-mono)] text-[0.8125rem] [color:var(--color-on-surface-variant)]">
+                    {{ recurringInvoice.nextRunDate ? recurringInvoice.nextRunDate|date('d.m.Y') : '—' }}
+                </td>
+                <td>
+                    <twig:Badge variant="{{ recurringInvoice.status.color }}">{{ recurringInvoice.status.translationKey|trans }}</twig:Badge>
+                </td>
+                <td class="text-right">
+                    <twig:Button variant="ghost" size="sm" href="{{ path('app_recurring_invoice_show', {id: recurringInvoice.id}) }}">
+                        {{ ux_icon('tabler:chevron-right', {class: 'w-4 h-4'}) }}
+                    </twig:Button>
+                </td>
+            </tr>
+        {% else %}
+            <twig:EmptyState colspan="7">{{ 'recurring_invoice.list.empty'|trans }}</twig:EmptyState>
+        {% endfor %}
+        </tbody>
+    </table>
+
+    {% if not compact %}
+        <twig:Pagination :page="this.page" :totalPages="this.totalPages" :total="this.total"
+                         label="{{ 'recurring_invoice.list.label_plural'|trans }}"
+                         labelSingular="{{ 'recurring_invoice.list.label_singular'|trans }}"/>
+    {% endif %}
+</div>

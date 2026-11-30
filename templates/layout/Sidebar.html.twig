@@ -31,6 +31,11 @@
             {{ ux_icon('tabler:file-invoice', {class: 'w-4 h-4'}) }}
             Invoices
         </a>
+        <a href="{{ path('app_recurring_invoice_index') }}"
+           class="sidebar-nav-item {{ currentRoute starts with 'app_recurring_invoice' ? 'active' }}">
+            {{ ux_icon('tabler:repeat', {class: 'w-4 h-4'}) }}
+            {{ 'recurring_invoice.title.index'|trans }}
+        </a>
         <a href="{{ path('app_quote_index') }}"
            class="sidebar-nav-item {{ currentRoute starts with 'app_quote' ? 'active' }}">
             {{ ux_icon('tabler:file-text', {class: 'w-4 h-4'}) }}

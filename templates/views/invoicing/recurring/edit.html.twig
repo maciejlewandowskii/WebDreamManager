@@ -1,0 +1,16 @@
+{% extends 'layout.html.twig' %}
+
+{% block title %}{{ recurringInvoice.name }} — WebDream Manager{% endblock %}
+
+{% block content %}
+    {% set breadcrumbs = [
+        {label: 'recurring_invoice.title.index'|trans, url: path('app_recurring_invoice_index')},
+        {label: recurringInvoice.name, url: path('app_recurring_invoice_show', {id: recurringInvoice.id})},
+        {label: 'recurring_invoice.action.edit'|trans}
+    ] %}
+    <twig:layout:PageHeader title="{{ recurringInvoice.name }}" :breadcrumbs="breadcrumbs"/>
+
+    <twig:PageContent>
+        {{ component('RecurringInvoiceEditor', {recurringInvoiceId: recurringInvoice.id}) }}
+    </twig:PageContent>
+{% endblock %}

@@ -1,0 +1,145 @@
+recurring_invoice:
+    title:
+        index: Recurring invoices
+        invoices: Invoices
+        new: New recurring invoice
+        new_short: New
+    action:
+        new: New recurring invoice
+        new_short: New
+        edit: Edit
+        save: Save recurring invoice
+        delete: Delete
+        pause: Pause
+        resume: Resume
+        end: End
+        add_line: Add line
+        remove_line: Remove line
+    confirm:
+        end: 'End this recurring invoice? No further invoices will be generated and it cannot be resumed.'
+        delete: 'Delete this recurring invoice? Generated invoices are kept, but the generation history is removed.'
+    flash:
+        saved: Recurring invoice saved.
+        deleted: Recurring invoice deleted.
+        pause: Recurring invoice paused.
+        resume: Recurring invoice resumed.
+        end: Recurring invoice ended.
+    section:
+        general: General
+        items: Line items
+        schedule: Schedule
+        issuing: Issuing & payment
+        details: Details
+        history: Generated invoices
+        next_invoice: Next invoice
+    field:
+        name: Name
+        customer: Customer
+        project: Project
+        currency: Currency
+        default_tax_rate: Default tax rate %
+        locale: Language
+        schedule: Schedule
+        amount: Amount
+        next_run: Next run
+        status: Status
+        frequency: Frequency
+        interval: Repeat every
+        day_of_month: Day of month
+        start_date: Start date
+        end_date: End date
+        ends: Ends
+        max_occurrences: Number of invoices
+        billing_timing: Billed period
+        issue_mode: When generated
+        send_email: Email the invoice to the customer
+        payment_due_days: Payment due (days)
+        payment_terms: Payment terms
+        bank_account: Bank account
+        notes: Notes
+        generated: Invoices generated
+    item:
+        description: Description
+        quantity: Qty
+        unit: Unit
+        unit_price: Unit price
+        tax_rate: Tax %
+        net_total: Total net
+    total:
+        net: Net total
+        tax: VAT
+        gross: Gross total
+    placeholder:
+        name: 'e.g. Monthly maintenance'
+        select: '— Select —'
+        none: '— None —'
+        description: "e.g. Maintenance – '{month}' '{year}'"
+        unlimited: Unlimited
+        payment_terms: 'e.g. 14 days net'
+        notes: Additional notes…
+    hint:
+        locale: Used for month names in placeholders.
+        placeholders: 'Placeholders in descriptions and notes are replaced with the billed period:'
+        day_of_month: 'Days missing in shorter months fall on the last day (31 = always the last day).'
+        weekly: Weekly invoices repeat on the weekday of the start date.
+        billing_timing: 'In advance bills the current period, in arrears bills the period that has just ended.'
+        send_email: Sent with a PDF attachment once the invoice is issued.
+        draft: Invoices are saved as drafts for you to review and send manually.
+    frequency:
+        weekly: Weekly
+        monthly: Monthly
+        quarterly: Quarterly
+        yearly: Yearly
+    status:
+        active: Active
+        paused: Paused
+        ended: Ended
+    issue_mode:
+        draft: Save as draft for review
+        issue: Issue automatically
+    billing_timing:
+        in_advance: In advance (current period)
+        in_arrears: In arrears (previous period)
+    locale:
+        pl: Polish
+        en: English
+    schedule:
+        every: >-
+            {frequency, select,
+                weekly {{interval, plural, one {Every week} other {Every # weeks}}}
+                monthly {{interval, plural, one {Every month} other {Every # months}}}
+                quarterly {{interval, plural, one {Every quarter} other {Every # quarters}}}
+                yearly {{interval, plural, one {Every year} other {Every # years}}}
+                other {}}
+        on_day: '{day, select, 31 {on the last day} other {on day {day}}}'
+    ends:
+        never: Never
+        on_date: 'On {date}'
+        after: '{count, plural, one {After # invoice} other {After # invoices}}'
+    preview:
+        title: Upcoming runs
+        period: 'Period {start} – {end}'
+        next_invoice: 'Preview of the invoice generated on {date} for {start} – {end}.'
+        none: No upcoming runs.
+        paused: Paused — no invoices will be generated until resumed.
+        due: Due
+    history:
+        run_date: Run date
+        period: Period
+        invoice: Invoice
+        status: Status
+        delivery: Email
+        invoice_deleted: Invoice deleted
+        not_delivered: Not sent
+        empty: No invoices generated yet.
+    list:
+        search: Search recurring invoices…
+        all_statuses: All statuses
+        empty: No recurring invoices yet.
+        label_plural: recurring invoices
+        label_singular: recurring invoice
+    form:
+        has_errors: Please correct the highlighted fields before saving.
+    notification:
+        title: Recurring Invoice Generated
+        description: Get notified when a recurring invoice is generated automatically.

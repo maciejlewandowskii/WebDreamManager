@@ -1,0 +1,145 @@
+recurring_invoice:
+    title:
+        index: Faktury cykliczne
+        invoices: Faktury
+        new: Nowa faktura cykliczna
+        new_short: Nowa
+    action:
+        new: Nowa faktura cykliczna
+        new_short: Nowa
+        edit: Edytuj
+        save: Zapisz fakturę cykliczną
+        delete: Usuń
+        pause: Wstrzymaj
+        resume: Wznów
+        end: Zakończ
+        add_line: Dodaj pozycję
+        remove_line: Usuń pozycję
+    confirm:
+        end: 'Zakończyć tę fakturę cykliczną? Kolejne faktury nie będą generowane i nie można jej wznowić.'
+        delete: 'Usunąć tę fakturę cykliczną? Wygenerowane faktury pozostaną, ale historia generowania zostanie usunięta.'
+    flash:
+        saved: Faktura cykliczna została zapisana.
+        deleted: Faktura cykliczna została usunięta.
+        pause: Faktura cykliczna została wstrzymana.
+        resume: Faktura cykliczna została wznowiona.
+        end: Faktura cykliczna została zakończona.
+    section:
+        general: Informacje ogólne
+        items: Pozycje
+        schedule: Harmonogram
+        issuing: Wystawianie i płatność
+        details: Szczegóły
+        history: Wygenerowane faktury
+        next_invoice: Następna faktura
+    field:
+        name: Nazwa
+        customer: Klient
+        project: Projekt
+        currency: Waluta
+        default_tax_rate: Domyślna stawka VAT %
+        locale: Język
+        schedule: Harmonogram
+        amount: Kwota
+        next_run: Następne wystawienie
+        status: Status
+        frequency: Częstotliwość
+        interval: Powtarzaj co
+        day_of_month: Dzień miesiąca
+        start_date: Data rozpoczęcia
+        end_date: Data zakończenia
+        ends: Koniec
+        max_occurrences: Liczba faktur
+        billing_timing: Rozliczany okres
+        issue_mode: Po wygenerowaniu
+        send_email: Wyślij fakturę do klienta e-mailem
+        payment_due_days: Termin płatności (dni)
+        payment_terms: Warunki płatności
+        bank_account: Rachunek bankowy
+        notes: Uwagi
+        generated: Wygenerowano faktur
+    item:
+        description: Opis
+        quantity: Ilość
+        unit: Jedn.
+        unit_price: Cena jedn.
+        tax_rate: VAT %
+        net_total: Wartość netto
+    total:
+        net: Razem netto
+        tax: VAT
+        gross: Razem brutto
+    placeholder:
+        name: 'np. Opieka serwisowa – abonament'
+        select: '— Wybierz —'
+        none: '— Brak —'
+        description: "np. Opieka serwisowa – '{month}' '{year}'"
+        unlimited: Bez limitu
+        payment_terms: 'np. 14 dni'
+        notes: Dodatkowe uwagi…
+    hint:
+        locale: Używany do nazw miesięcy w znacznikach.
+        placeholders: 'Znaczniki w opisach i uwagach są zastępowane danymi rozliczanego okresu:'
+        day_of_month: 'Jeśli w krótszym miesiącu brakuje dnia, użyty zostanie ostatni dzień (31 = zawsze ostatni dzień).'
+        weekly: Faktury tygodniowe powtarzają się w dniu tygodnia daty rozpoczęcia.
+        billing_timing: 'Z góry rozlicza bieżący okres, z dołu rozlicza okres, który właśnie się zakończył.'
+        send_email: Wysyłana z załącznikiem PDF po wystawieniu faktury.
+        draft: Faktury są zapisywane jako szkice do sprawdzenia i ręcznej wysyłki.
+    frequency:
+        weekly: Co tydzień
+        monthly: Co miesiąc
+        quarterly: Co kwartał
+        yearly: Co rok
+    status:
+        active: Aktywna
+        paused: Wstrzymana
+        ended: Zakończona
+    issue_mode:
+        draft: Zapisz jako szkic do sprawdzenia
+        issue: Wystaw automatycznie
+    billing_timing:
+        in_advance: Z góry (bieżący okres)
+        in_arrears: Z dołu (poprzedni okres)
+    locale:
+        pl: Polski
+        en: Angielski
+    schedule:
+        every: >-
+            {frequency, select,
+                weekly {{interval, plural, one {Co tydzień} few {Co # tygodnie} many {Co # tygodni} other {Co # tygodnia}}}
+                monthly {{interval, plural, one {Co miesiąc} few {Co # miesiące} many {Co # miesięcy} other {Co # miesiąca}}}
+                quarterly {{interval, plural, one {Co kwartał} few {Co # kwartały} many {Co # kwartałów} other {Co # kwartału}}}
+                yearly {{interval, plural, one {Co rok} few {Co # lata} many {Co # lat} other {Co # roku}}}
+                other {}}
+        on_day: '{day, select, 31 {ostatniego dnia} other {{day}. dnia}}'
+    ends:
+        never: Nigdy
+        on_date: 'Dnia {date}'
+        after: '{count, plural, one {Po # fakturze} other {Po # fakturach}}'
+    preview:
+        title: Najbliższe wystawienia
+        period: 'Okres {start} – {end}'
+        next_invoice: 'Podgląd faktury, która zostanie wygenerowana {date} za okres {start} – {end}.'
+        none: Brak zaplanowanych wystawień.
+        paused: Wstrzymana — faktury nie będą generowane do czasu wznowienia.
+        due: Do wystawienia
+    history:
+        run_date: Data wystawienia
+        period: Okres
+        invoice: Faktura
+        status: Status
+        delivery: E-mail
+        invoice_deleted: Faktura usunięta
+        not_delivered: Nie wysłano
+        empty: Nie wygenerowano jeszcze żadnych faktur.
+    list:
+        search: Szukaj faktur cyklicznych…
+        all_statuses: Wszystkie statusy
+        empty: Brak faktur cyklicznych.
+        label_plural: faktur cyklicznych
+        label_singular: faktura cykliczna
+    form:
+        has_errors: Popraw zaznaczone pola przed zapisaniem.
+    notification:
+        title: Wygenerowano fakturę cykliczną
+        description: Otrzymuj powiadomienie, gdy faktura cykliczna zostanie wygenerowana automatycznie.

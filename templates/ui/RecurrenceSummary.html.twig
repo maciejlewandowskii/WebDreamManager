@@ -1,0 +1,3 @@
+{% props frequency, interval = 1, day = null %}
+{{- 'recurring_invoice.schedule.every'|trans({frequency: frequency, interval: interval * 1}) -}}
+{%- if day and frequency != 'weekly' %}, {{ 'recurring_invoice.schedule.on_day'|trans({day: day ~ ''}) }}{% endif -%}

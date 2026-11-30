@@ -110,6 +110,19 @@
                         {% endfor %}
                     </twig:DataTable>
                 </twig:Card>
+
+                <div class="[margin-top:1.5rem]">
+                <twig:Card>
+                    <twig:CardHeader title="{{ 'recurring_invoice.title.index'|trans }}"
+                                     class="flex items-center justify-between">
+                        <twig:Button variant="ghost" size="sm" href="{{ path('app_recurring_invoice_new', {customerId: customer.id}) }}">
+                            {{ ux_icon('tabler:plus', {class: 'w-4 h-4'}) }}
+                            {{ 'recurring_invoice.action.new_short'|trans }}
+                        </twig:Button>
+                    </twig:CardHeader>
+                    {{ component('RecurringInvoiceList', {customerId: customer.id, compact: true}) }}
+                </twig:Card>
+                </div>
             </div>
         </div>
     </twig:PageContent>

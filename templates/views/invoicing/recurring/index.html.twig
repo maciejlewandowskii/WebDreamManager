@@ -1,0 +1,18 @@
+{% extends 'layout.html.twig' %}
+
+{% block title %}{{ 'recurring_invoice.title.index'|trans }} — WebDream Manager{% endblock %}
+
+{% block content %}
+    {% set breadcrumbs = [{label: 'recurring_invoice.title.invoices'|trans, url: path('app_invoice_index')}, {label: 'recurring_invoice.title.index'|trans}] %}
+    {% set actions %}
+        <twig:Button variant="primary" href="{{ path('app_recurring_invoice_new') }}">
+            {{ ux_icon('tabler:plus', {class: 'w-4 h-4'}) }}
+            {{ 'recurring_invoice.action.new'|trans }}
+        </twig:Button>
+    {% endset %}
+    <twig:layout:PageHeader title="{{ 'recurring_invoice.title.index'|trans }}" :breadcrumbs="breadcrumbs" :actions="actions"/>
+
+    <div class="surface">
+        {{ component('RecurringInvoiceList') }}
+    </div>
+{% endblock %}

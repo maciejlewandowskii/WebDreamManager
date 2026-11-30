@@ -1,0 +1,4 @@
+'Please select a customer.': 'Wybierz klienta.'
+'End date cannot be before the start date.': 'Data zakończenia nie może być wcześniejsza niż data rozpoczęcia.'
+'Add at least one line item.': 'Dodaj co najmniej jedną pozycję.'
+'Description is required.': 'Opis jest wymagany.'
