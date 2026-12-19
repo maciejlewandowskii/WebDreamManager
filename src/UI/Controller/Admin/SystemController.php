@@ -128,7 +128,7 @@ final class SystemController extends AppController
         return $this->redirectToRoute('app_admin_system_version');
     }
 
-    #[Route('/settings', name: 'settings')]
+    #[Route('/settings', name: 'settings', methods: ['GET'])]
     public function settings(): Response
     {
         $current = [];
