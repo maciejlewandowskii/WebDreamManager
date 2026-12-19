@@ -20,6 +20,9 @@ final class GenerateRecurringInvoiceCommand
 
     public ?RecurringInvoiceRun $run = null;
 
+    /** @var list<string> */
+    public array $issueViolations = [];
+
     public function __construct(
         public readonly RecurringInvoice $recurringInvoice,
         public readonly DateTimeImmutable $occurrence,

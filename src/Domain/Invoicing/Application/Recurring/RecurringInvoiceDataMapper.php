@@ -8,9 +8,11 @@ use App\Domain\Customer\Entity\Customer;
 use App\Domain\Customer\Repository\CustomerRepositoryInterface;
 use App\Domain\Invoicing\Application\Data\RecurringInvoiceData;
 use App\Domain\Invoicing\Entity\BillingTiming;
+use App\Domain\Invoicing\Entity\ExemptionBasisType;
 use App\Domain\Invoicing\Entity\RecurrenceFrequency;
 use App\Domain\Invoicing\Entity\RecurringInvoice;
 use App\Domain\Invoicing\Entity\RecurringIssueMode;
+use App\Domain\Invoicing\ValueObject\VatRate;
 use App\Domain\Project\Repository\ProjectRepositoryInterface;
 use DateTimeImmutable;
 use RuntimeException;
@@ -37,7 +39,9 @@ final readonly class RecurringInvoiceDataMapper
         $data->customerId     = $recurringInvoice->getCustomer()->getId();
         $data->projectId      = $recurringInvoice->getProject()?->getId() ?? '';
         $data->currency       = $recurringInvoice->getCurrency();
-        $data->defaultTaxRate = $recurringInvoice->getDefaultTaxRate();
+        $data->defaultTaxRate = $recurringInvoice->getDefaultTaxRate()->value;
+        $data->exemptionBasisType = $recurringInvoice->getExemptionBasisType()->value ?? '';
+        $data->exemptionBasis     = $recurringInvoice->getExemptionBasis() ?? '';
         $data->notes          = $recurringInvoice->getNotes() ?? '';
         $data->paymentTerms   = $recurringInvoice->getPaymentTerms() ?? '';
         $data->bankAccount    = $recurringInvoice->getBankAccount() ?? '';
@@ -66,7 +70,11 @@ final readonly class RecurringInvoiceDataMapper
         $recurringInvoice->setCustomer($this->customer($data));
         $recurringInvoice->setProject($data->projectId !== '' ? $this->projectRepository->findById($data->projectId) : null);
         $recurringInvoice->setCurrency($data->currency);
-        $recurringInvoice->setDefaultTaxRate($data->defaultTaxRate);
+        $recurringInvoice->setDefaultTaxRate(VatRate::fromInput($data->defaultTaxRate));
+        $recurringInvoice->setExemption(
+            ExemptionBasisType::tryFrom($data->exemptionBasisType),
+            trim($data->exemptionBasis) !== '' ? trim($data->exemptionBasis) : null,
+        );
         $recurringInvoice->setNotes($data->notes !== '' ? $data->notes : null);
         $recurringInvoice->setPaymentTerms($data->paymentTerms !== '' ? $data->paymentTerms : null);
         $recurringInvoice->setBankAccount($data->bankAccount !== '' ? $data->bankAccount : null);
@@ -94,7 +102,7 @@ final readonly class RecurringInvoiceDataMapper
                 'quantity'    => $item['quantity'],
                 'unit'        => $item['unit'],
                 'unitPrice'   => $item['unitPrice'],
-                'taxRate'     => $item['taxRate'],
+                'taxRate'     => VatRate::fromInput($item['taxRate'])->value,
             ];
         }
 

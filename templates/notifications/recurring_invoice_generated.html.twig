@@ -5,7 +5,7 @@
         <tr>
             <td style="padding:0 0 1rem 0;">
                 <span style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.08em;color:#71717a;">Recurring Invoice Generated</span><br>
-                <span style="font-size:1.5rem;font-weight:700;font-family:monospace;">{{ invoice.number }}</span>
+                <span style="font-size:1.5rem;font-weight:700;font-family:monospace;">{{ invoice.displayNumber }}</span>
             </td>
         </tr>
     </table>
@@ -13,10 +13,10 @@
 
 {% block email_body %}
     <p style="margin:0 0 1.5rem 0;">
-        Invoice <strong style="color:#ffffff;">{{ invoice.number }}</strong>
+        Invoice <strong style="color:#ffffff;">{{ invoice.displayNumber }}</strong>
         for <strong style="color:#ffffff;">{{ customer.name }}</strong>
         was generated from the recurring template <strong style="color:#ffffff;">{{ recurringInvoiceName }}</strong>
-        {% if invoice.status.value == 'draft' %}as a draft and is waiting for your review.{% else %}and issued automatically.{% endif %}
+        {% if issueViolations is not empty %}but could not be issued automatically, so it was kept as a draft: {{ issueViolations|map(v => v|trans({}, 'invoice', 'en'))|join(' ') }}{% elseif invoice.status.value == 'draft' %}as a draft and is waiting for your review.{% else %}and issued automatically.{% endif %}
     </p>
 
     <table class="summary-table" style="width:100%;border-collapse:collapse;margin-bottom:1.5rem;">

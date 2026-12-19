@@ -25,7 +25,7 @@ final readonly class RecordRecurringInvoiceRunStage implements PipelineHandlerIn
         if ($payload->invoice === null) {
             $recurringInvoice->skipOccurrence($payload->occurrence);
         } else {
-            $payload->run = new RecurringInvoiceRun($recurringInvoice, $payload->invoice, $payload->occurrence, $payload->period);
+            $payload->run = new RecurringInvoiceRun($recurringInvoice, $payload->invoice, $payload->occurrence, $payload->period, $payload->issueViolations);
             $this->em->persist($payload->run);
             $recurringInvoice->recordOccurrence($payload->occurrence);
         }

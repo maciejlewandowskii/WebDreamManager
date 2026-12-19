@@ -28,14 +28,15 @@ final readonly class DispatchRecurringInvoiceGeneratedNotificationStage implemen
 
         $this->dispatcher->dispatch(
             eventName: 'invoice.recurring_generated',
-            emailSubject: sprintf('Recurring invoice %s generated for %s', $invoice->getNumber(), $customer->getName()),
+            emailSubject: sprintf('Recurring invoice %s generated for %s', $invoice->getDisplayNumber(), $customer->getName()),
             emailTemplate: 'notifications/recurring_invoice_generated.html.twig',
-            smsText: sprintf('Recurring invoice %s for %s has been generated (%s).', $invoice->getNumber(), $customer->getName(), $invoice->getStatus()->label()),
+            smsText: sprintf('Recurring invoice %s for %s has been generated (%s).', $invoice->getDisplayNumber(), $customer->getName(), $invoice->getStatus()->label()),
             templateContext: [
                 'invoice'              => $invoice,
                 'customer'             => $customer,
                 'recurringInvoiceId'   => $recurringInvoice->getId(),
                 'recurringInvoiceName' => $recurringInvoice->getName(),
+                'issueViolations'      => $payload->issueViolations,
                 'periodStart'          => $payload->period->start->format('d.m.Y'),
                 'periodEnd'            => $payload->period->end->format('d.m.Y'),
             ],

@@ -7,8 +7,13 @@ namespace App\Domain\Invoicing\Entity;
 use App\Domain\Customer\Entity\Customer;
 use App\Domain\Invoicing\Infrastructure\DoctrineRecurringInvoiceRepository;
 use App\Domain\Invoicing\ValueObject\BillingPeriod;
+use App\Domain\Invoicing\ValueObject\PolishVatRules;
+use App\Domain\Invoicing\ValueObject\PriceMethod;
 use App\Domain\Invoicing\ValueObject\RecurrenceRule;
 use App\Domain\Invoicing\ValueObject\RecurrenceSchedule;
+use App\Domain\Invoicing\ValueObject\TaxableLine;
+use App\Domain\Invoicing\ValueObject\VatBreakdown;
+use App\Domain\Invoicing\ValueObject\VatRate;
 use App\Domain\Project\Entity\Project;
 use DateTimeImmutable;
 use Doctrine\ORM\Mapping as ORM;
@@ -43,10 +48,16 @@ class RecurringInvoice
     private RecurringInvoiceStatus $status = RecurringInvoiceStatus::Active;
 
     #[ORM\Column(type: 'string', length: 3, options: ['default' => 'PLN'])]
-    private string $currency = 'PLN';
+    private string $currency = PolishVatRules::CURRENCY;
 
-    #[ORM\Column(type: 'decimal', precision: 5, scale: 2, options: ['default' => '23'])]
-    private string $defaultTaxRate = '23';
+    #[ORM\Column(type: 'string', length: 10, enumType: VatRate::class, options: ['default' => '23'])]
+    private VatRate $defaultTaxRate = VatRate::Rate23;
+
+    #[ORM\Column(type: 'string', length: 20, nullable: true, enumType: ExemptionBasisType::class)]
+    private ?ExemptionBasisType $exemptionBasisType = null;
+
+    #[ORM\Column(type: 'string', length: 255, nullable: true)]
+    private ?string $exemptionBasis = null;
 
     /** @var list<array{description: string, quantity: string, unit: string, unitPrice: string, taxRate: string}> */
     #[ORM\Column(type: 'json')]
@@ -241,29 +252,14 @@ class RecurringInvoice
         return $this->issueMode === RecurringIssueMode::Issue && $this->sendEmail;
     }
 
-    public function getNetTotal(): float
+    public function getVatBreakdown(): VatBreakdown
     {
-        $total = 0.0;
-        foreach ($this->items as $item) {
-            $total += (float) $item['quantity'] * (float) $item['unitPrice'];
-        }
+        $lines = array_map(
+            static fn (array $item): TaxableLine => new TaxableLine($item['quantity'], $item['unitPrice'], '0', VatRate::fromInput($item['taxRate'])),
+            $this->items,
+        );
 
-        return $total;
-    }
-
-    public function getTaxTotal(): float
-    {
-        $total = 0.0;
-        foreach ($this->items as $item) {
-            $total += (float) $item['quantity'] * (float) $item['unitPrice'] * ((float) $item['taxRate'] / 100);
-        }
-
-        return $total;
-    }
-
-    public function getGrossTotal(): float
-    {
-        return $this->getNetTotal() + $this->getTaxTotal();
+        return VatBreakdown::calculate($lines, PriceMethod::Net, $this->currency);
     }
 
     private function advancePast(DateTimeImmutable $occurrence): void
@@ -329,14 +325,30 @@ class RecurringInvoice
         $this->currency = $currency;
     }
 
-    public function getDefaultTaxRate(): string
+    public function getDefaultTaxRate(): VatRate
     {
         return $this->defaultTaxRate;
     }
 
-    public function setDefaultTaxRate(string $defaultTaxRate): void
+    public function setDefaultTaxRate(VatRate $defaultTaxRate): void
     {
         $this->defaultTaxRate = $defaultTaxRate;
+    }
+
+    public function getExemptionBasisType(): ?ExemptionBasisType
+    {
+        return $this->exemptionBasisType;
+    }
+
+    public function getExemptionBasis(): ?string
+    {
+        return $this->exemptionBasis;
+    }
+
+    public function setExemption(?ExemptionBasisType $type, ?string $basis): void
+    {
+        $this->exemptionBasisType = $type;
+        $this->exemptionBasis     = $basis;
     }
 
     /** @return list<array{description: string, quantity: string, unit: string, unitPrice: string, taxRate: string}> */

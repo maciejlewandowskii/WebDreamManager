@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Invoicing\Application\Recurring;
 
 use App\Domain\Invoicing\Application\Data\InvoiceFormData;
+use App\Domain\Invoicing\Entity\DocumentLanguage;
 use App\Domain\Invoicing\Entity\RecurringInvoice;
 use App\Domain\Invoicing\ValueObject\BillingPeriod;
 use DateTimeImmutable;
@@ -21,7 +22,12 @@ final readonly class RecurringInvoiceDraftFactory
         $data->issuedAt       = $issueDate->format('Y-m-d');
         $data->dueAt          = $issueDate->modify(sprintf('+%d days', $recurringInvoice->getPaymentDueDays()))->format('Y-m-d');
         $data->currency       = $recurringInvoice->getCurrency();
-        $data->defaultTaxRate = $recurringInvoice->getDefaultTaxRate();
+        $data->defaultTaxRate = $recurringInvoice->getDefaultTaxRate()->value;
+        $data->salePeriodStart = $period->start->format('Y-m-d');
+        $data->salePeriodEnd   = $period->end->format('Y-m-d');
+        $data->language        = (DocumentLanguage::tryFrom($recurringInvoice->getLocale()) ?? DocumentLanguage::Polish)->value;
+        $data->exemptionBasisType = $recurringInvoice->getExemptionBasisType()->value ?? '';
+        $data->exemptionBasis     = $recurringInvoice->getExemptionBasis() ?? '';
         $data->notes          = $this->resolve((string) $recurringInvoice->getNotes(), $recurringInvoice, $period, $issueDate);
         $data->paymentTerms   = (string) $recurringInvoice->getPaymentTerms();
         $data->bankAccount    = (string) $recurringInvoice->getBankAccount();
