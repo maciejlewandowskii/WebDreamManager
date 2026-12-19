@@ -36,6 +36,15 @@ services:
     App\Domain\Invoicing\Port\PaymentGatewayInterface:
         alias: App\Infrastructure\External\Stripe\StripeGateway
 
+    App\Domain\Invoicing\Port\ExchangeRateProviderInterface:
+        alias: App\Infrastructure\External\Nbp\NbpExchangeRateProvider
+
+    App\Domain\Invoicing\Port\SellerProfileProviderInterface:
+        alias: App\Domain\Invoicing\Infrastructure\SystemSettingsSellerProfileProvider
+
+    App\Domain\Invoicing\Port\InvoicingDefaultsInterface:
+        alias: App\Domain\Invoicing\Infrastructure\SystemSettingsInvoicingDefaults
+
     App\Domain\Notifications\Repository\NotificationRuleRepositoryInterface:
         alias: App\Domain\Notifications\Infrastructure\DoctrineNotificationRuleRepository
 

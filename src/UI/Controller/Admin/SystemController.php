@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\UI\Controller\Admin;
 
+use App\Domain\Invoicing\Application\InvoicingSettings;
 use App\Domain\Logging\Application\Data\LogFilter;
 use App\Domain\Logging\Repository\LogRepositoryInterface;
 use App\Domain\System\Application\Pipeline\TriggerWatchtowerUpdate\TriggerWatchtowerUpdateCommand;
@@ -18,6 +19,8 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[IsGranted(Permission::SystemView->value)]
 #[Route('/admin/system', name: 'app_admin_system_')]
@@ -31,6 +34,23 @@ final class SystemController extends AppController
         'company' => [
             'COMPANY_NAME'    => ['label' => 'Company Name', 'type' => 'text'],
             'COMPANY_ADDRESS' => ['label' => 'Company Address', 'type' => 'text'],
+            'COMPANY_POSTAL_CODE'  => ['label' => 'Postal Code', 'type' => 'text'],
+            'COMPANY_CITY'         => ['label' => 'City', 'type' => 'text'],
+            'COMPANY_COUNTRY'      => ['label' => 'Country Code (ISO)', 'type' => 'text'],
+            'COMPANY_NIP'          => ['label' => 'Tax ID (NIP)', 'type' => 'text'],
+            'COMPANY_EMAIL'        => ['label' => 'Invoice Contact Email', 'type' => 'text'],
+        ],
+        'invoicing' => [
+            'COMPANY_BANK_ACCOUNT'   => ['label' => 'Bank Account (IBAN)', 'type' => 'text'],
+            'COMPANY_BANK_NAME'      => ['label' => 'Bank Name', 'type' => 'text'],
+            'COMPANY_BANK_SWIFT'     => ['label' => 'SWIFT / BIC', 'type' => 'text'],
+            'INVOICE_PLACE_OF_ISSUE' => ['label' => 'Default Place of Issue', 'type' => 'text'],
+            InvoicingSettings::PAYMENT_DAYS     => ['label' => 'Default Payment Term (days)', 'type' => 'text'],
+            InvoicingSettings::CURRENCIES       => ['label' => 'Currencies (comma-separated)', 'type' => 'text'],
+            InvoicingSettings::DEFAULT_CURRENCY => ['label' => 'Default Currency', 'type' => 'text'],
+            InvoicingSettings::UNITS            => ['label' => 'Units (comma-separated, the first is the default)', 'type' => 'text'],
+            InvoicingSettings::DEFAULT_VAT_RATE => ['label' => 'Default VAT Rate', 'type' => 'text'],
+            InvoicingSettings::DEFAULT_LANGUAGE => ['label' => 'Default Document Language', 'type' => 'text'],
         ],
         'pdf' => [
             'PDF_SHOW_COMPANY_ADDRESS' => ['label' => 'Show company address on PDFs', 'type' => 'boolean'],
@@ -47,6 +67,8 @@ final class SystemController extends AppController
         private readonly SystemVersionService $versionService,
         private readonly SystemSettingRepositoryInterface $settings,
         private readonly LogRepositoryInterface $logRepository,
+        private readonly ValidatorInterface $validator,
+        private readonly TranslatorInterface $translator,
         #[AutowireIterator('app.system.watchtower_trigger')] private readonly iterable $watchtowerTriggerHandlers,
     ) {
     }
@@ -135,13 +157,14 @@ final class SystemController extends AppController
         foreach (self::EDITABLE_SETTINGS as $group => $keys) {
             foreach ($keys as $key => $meta) {
                 $isSecret = $this->isSecretKey($key);
-                $stored   = $this->settings->get($key) ?? $_ENV[$key] ?? '';
+                $stored   = $this->settings->get($key) ?? $_ENV[$key] ?? InvoicingSettings::DEFAULTS[$key] ?? '';
                 $current[$group][$key] = [
                     'label'    => $meta['label'],
                     'type'     => $meta['type'],
                     'secret'   => $isSecret,
                     'hasValue' => $stored !== '',
                     'value'    => $isSecret ? '' : $stored,
+                    'choices'  => InvoicingSettings::choices($key),
                 ];
             }
         }
@@ -151,6 +174,7 @@ final class SystemController extends AppController
             'groups'       => $current,
             'group_labels' => [
                 'company'       => 'Company',
+                'invoicing'     => 'Invoicing',
                 'pdf'           => 'PDF',
                 'issue_tracker' => 'Issue Trackers',
             ],
@@ -174,6 +198,11 @@ final class SystemController extends AppController
                 }
                 $value = is_string($posted[$key]) ? trim($posted[$key]) : '';
                 if ($value === '' && $this->isSecretKey($key)) {
+                    continue;
+                }
+                $violations = $value !== '' ? iterator_to_array($this->validator->validate($value, InvoicingSettings::constraints($key))) : [];
+                if ($violations !== []) {
+                    $this->addFlash('error', sprintf('%s: %s', $this->translator->trans($meta['label']), reset($violations)->getMessage()));
                     continue;
                 }
                 $this->settings->set($key, $value !== '' ? $value : null);
