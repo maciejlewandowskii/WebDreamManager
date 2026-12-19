@@ -15,16 +15,18 @@
         <turbo-frame id="modal"></turbo-frame>
     </dialog>
 
-    <dialog class="app-dialog" id="confirm-dialog">
+    <dialog class="app-dialog" id="confirm-dialog"
+            data-default-title="{{ 'Are you sure?'|trans }}"
+            data-default-confirm="{{ 'Delete'|trans }}">
         <div class="[padding:1.25rem_1.5rem] [border-bottom:1px_solid_var(--color-outline-variant)]">
-            <p class="text-sm font-semibold" id="confirm-dialog-title">Are you sure?</p>
+            <p class="text-sm font-semibold" id="confirm-dialog-title">{{ 'Are you sure?'|trans }}</p>
         </div>
         <div class="[padding:1rem_1.5rem_0.5rem]">
             <p class="text-sm [color:var(--color-on-surface-variant)]" id="confirm-dialog-message"></p>
         </div>
         <div class="[padding:0.75rem_1.5rem_1.25rem] flex justify-end gap-2">
-            <button class="btn btn-ghost btn-sm" id="confirm-dialog-cancel">Cancel</button>
-            <button class="btn btn-destructive btn-sm" id="confirm-dialog-confirm">Delete</button>
+            <button class="btn btn-ghost btn-sm" id="confirm-dialog-cancel">{{ 'Cancel'|trans }}</button>
+            <button class="btn btn-destructive btn-sm" id="confirm-dialog-confirm">{{ 'Delete'|trans }}</button>
         </div>
     </dialog>
 

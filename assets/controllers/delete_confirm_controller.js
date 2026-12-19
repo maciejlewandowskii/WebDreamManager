@@ -1,42 +1,60 @@
 import { Controller } from '@hotwired/stimulus';
 
 export default class extends Controller {
-    static values = { message: String, event: String, title: String };
+    static values = {
+        message: String,
+        event: String,
+        title: String,
+        confirmLabel: String,
+        variant: { type: String, default: 'destructive' },
+        mode: { type: String, default: 'fetch' },
+    };
 
     submit(e) {
-        e.preventDefault();
-
-        const dialog = document.getElementById('confirm-dialog');
-        if (!dialog) {
-            if (confirm(this.hasMessageValue ? this.messageValue : 'Are you sure?')) {
-                this._doFetch();
-            }
+        if (this._confirmed) {
+            this._confirmed = false;
             return;
         }
 
-        const titleEl = document.getElementById('confirm-dialog-title');
-        const msgEl   = document.getElementById('confirm-dialog-message');
+        e.preventDefault();
+
+        const dialog     = document.getElementById('confirm-dialog');
         const confirmBtn = document.getElementById('confirm-dialog-confirm');
         const cancelBtn  = document.getElementById('confirm-dialog-cancel');
+        const submitter  = e.submitter;
 
-        if (titleEl) titleEl.textContent = this.hasTitleValue ? this.titleValue : 'Are you sure?';
-        if (msgEl)   msgEl.textContent   = this.hasMessageValue ? this.messageValue : '';
+        document.getElementById('confirm-dialog-title').textContent   = this.titleValue || dialog.dataset.defaultTitle;
+        document.getElementById('confirm-dialog-message').textContent = this.messageValue;
+        confirmBtn.textContent = this.confirmLabelValue || dialog.dataset.defaultConfirm;
+        confirmBtn.className   = `btn btn-${this.variantValue} btn-sm`;
+
+        const listeners = new AbortController();
+        const options   = { signal: listeners.signal };
+
+        dialog.addEventListener('close', () => listeners.abort(), options);
+        dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); }, options);
+        cancelBtn.addEventListener('click', () => dialog.close(), options);
+        confirmBtn.addEventListener('click', () => {
+            listeners.abort();
+            dialog.close();
+            this._proceed(submitter);
+        }, options);
 
         dialog.showModal();
+    }
 
-        const cleanup = () => {
-            confirmBtn.removeEventListener('click', onConfirm);
-            cancelBtn.removeEventListener('click', onCancel);
-            dialog.removeEventListener('click', onBackdrop);
-        };
-
-        const onConfirm = () => { cleanup(); dialog.close(); this._doFetch(); };
-        const onCancel  = () => { cleanup(); dialog.close(); };
-        const onBackdrop = (e) => { if (e.target === dialog) { cleanup(); dialog.close(); } };
-
-        confirmBtn.addEventListener('click', onConfirm, { once: true });
-        cancelBtn.addEventListener('click', onCancel, { once: true });
-        dialog.addEventListener('click', onBackdrop);
+    _proceed(submitter) {
+        switch (this.modeValue) {
+            case 'dispatch':
+                this.dispatch('confirmed');
+                break;
+            case 'navigate':
+                this._confirmed = true;
+                this.element.requestSubmit(submitter);
+                break;
+            default:
+                this._doFetch();
+        }
     }
 
     _doFetch() {
