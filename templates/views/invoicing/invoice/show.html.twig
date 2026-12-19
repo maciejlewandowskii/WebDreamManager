@@ -1,35 +1,98 @@
 {% extends 'layout.html.twig' %}
 
-{% block title %}{{ invoice.number }} — WebDream Manager{% endblock %}
+{% block title %}{{ invoice.displayNumber }} — WebDream Manager{% endblock %}
 
 {% block content %}
-    {% set breadcrumbs = [{label: 'Invoices', url: path('app_invoice_index')}, {label: invoice.number}] %}
+    {% set breadcrumbs = [{label: 'invoice.title.index'|trans({}, 'invoice'), url: path('app_invoice_index')}, {label: invoice.displayNumber}] %}
 
     {% set actions %}
+        {% if invoice.draft %}
+            <form method="post" action="{{ path('app_invoice_delete', {id: invoice.id}) }}" class="inline"
+                  data-controller="delete-confirm"
+                  data-action="submit->delete-confirm#submit"
+                  data-delete-confirm-mode-value="navigate"
+                  data-delete-confirm-title-value="{{ 'invoice.action.delete_draft'|trans({}, 'invoice') }}"
+                  data-delete-confirm-message-value="{{ 'invoice.confirm.delete'|trans({}, 'invoice') }}"
+                  data-delete-confirm-confirm-label-value="{{ 'invoice.action.delete_draft'|trans({}, 'invoice') }}">
+                <input type="hidden" name="_token" value="{{ csrf_token('delete_invoice_' ~ invoice.id) }}">
+                <twig:Button variant="ghost" size="sm" type="submit">
+                    {{ ux_icon('tabler:trash', {class: 'w-4 h-4'}) }}
+                    {{ 'invoice.action.delete_draft'|trans({}, 'invoice') }}
+                </twig:Button>
+            </form>
+        {% endif %}
+        {% if invoice.correctable %}
+            <form method="post" action="{{ path('app_invoice_correction', {id: invoice.id}) }}" class="inline">
+                <input type="hidden" name="_token" value="{{ csrf_token('correct_invoice_' ~ invoice.id) }}">
+                <twig:Button variant="secondary" size="sm" type="submit">
+                    {{ ux_icon('tabler:file-diff', {class: 'w-4 h-4'}) }}
+                    {{ 'invoice.action.correct'|trans({}, 'invoice') }}
+                </twig:Button>
+            </form>
+        {% endif %}
+        {% if invoice.issued and invoice.kind.value in ['proforma', 'advance'] and invoice.status.value != 'cancelled' %}
+            <form method="post" action="{{ path('app_invoice_convert', {id: invoice.id}) }}" class="inline">
+                <input type="hidden" name="_token" value="{{ csrf_token('convert_invoice_' ~ invoice.id) }}">
+                <input type="hidden" name="kind" value="{{ invoice.kind.value == 'proforma' ? 'vat' : 'final' }}">
+                <twig:Button variant="secondary" size="sm" type="submit">
+                    {{ ux_icon('tabler:transform', {class: 'w-4 h-4'}) }}
+                    {{ (invoice.kind.value == 'proforma' ? 'invoice.action.convert_to_vat' : 'invoice.action.create_final')|trans({}, 'invoice') }}
+                </twig:Button>
+            </form>
+        {% endif %}
+        {% if invoice.cancellable %}
+            <form method="post" action="{{ path('app_invoice_cancel', {id: invoice.id}) }}" class="inline"
+                  data-controller="delete-confirm"
+                  data-action="submit->delete-confirm#submit"
+                  data-delete-confirm-mode-value="navigate"
+                  data-delete-confirm-title-value="{{ 'invoice.action.cancel'|trans({}, 'invoice') }}"
+                  data-delete-confirm-message-value="{{ 'invoice.confirm.cancel'|trans({}, 'invoice') }}"
+                  data-delete-confirm-confirm-label-value="{{ 'invoice.action.cancel'|trans({}, 'invoice') }}">
+                <input type="hidden" name="_token" value="{{ csrf_token('cancel_invoice_' ~ invoice.id) }}">
+                <twig:Button variant="ghost" size="sm" type="submit">
+                    {{ ux_icon('tabler:ban', {class: 'w-4 h-4'}) }}
+                    {{ 'invoice.action.cancel'|trans({}, 'invoice') }}
+                </twig:Button>
+            </form>
+        {% endif %}
         <form method="post" action="{{ path('app_invoice_generate_pdf', {id: invoice.id}) }}" class="inline">
             <input type="hidden" name="_token" value="{{ csrf_token('generate_pdf_invoice_' ~ invoice.id) }}">
             <twig:Button variant="secondary" size="sm" type="submit">
                 {{ ux_icon('tabler:file-type-pdf', {class: 'w-4 h-4'}) }}
-                Generate PDF
+                {{ 'invoice.action.generate_pdf'|trans({}, 'invoice') }}
             </twig:Button>
         </form>
-        {% if is_integration_enabled('mail') and invoice.customer.email and pdfs|length > 0 %}
+        {% if invoice.issued and invoice.kind.fiscal %}
+            <form method="post" action="{{ path('app_invoice_generate_pdf', {id: invoice.id}) }}" class="inline">
+                <input type="hidden" name="_token" value="{{ csrf_token('generate_pdf_invoice_' ~ invoice.id) }}">
+                <input type="hidden" name="duplicate" value="1">
+                <twig:Button variant="ghost" size="sm" type="submit">
+                    {{ ux_icon('tabler:copy', {class: 'w-4 h-4'}) }}
+                    {{ 'invoice.action.duplicate'|trans({}, 'invoice') }}
+                </twig:Button>
+            </form>
+        {% endif %}
+        {% if invoice.issued and is_integration_enabled('mail') and invoice.customer.email and pdfs|length > 0 %}
             <form method="post" action="{{ path('app_invoice_send_email', {id: invoice.id}) }}" class="inline">
                 <input type="hidden" name="_token" value="{{ csrf_token('send_email_invoice_' ~ invoice.id) }}">
                 <input type="hidden" name="pdf_id" value="{{ pdfs[0].id }}">
                 <twig:Button variant="secondary" size="sm" type="submit">
                     {{ ux_icon('tabler:mail', {class: 'w-4 h-4'}) }}
-                    Send to client
+                    {{ 'invoice.action.send'|trans({}, 'invoice') }}
                 </twig:Button>
             </form>
         {% endif %}
     {% endset %}
 
     {% set badge %}
-        <twig:Badge variant="{{ invoice.status.color }}">{{ invoice.status.label() }}</twig:Badge>
+        <twig:Badge variant="outline">{{ invoice.kind.labelKey|trans({}, 'invoice') }}</twig:Badge>
+        <twig:Badge variant="{{ invoice.status.color }}">{{ invoice.status.labelKey|trans({}, 'invoice') }}</twig:Badge>
+        {% if invoice.issued and invoice.kind.fiscal %}
+            <twig:Badge variant="{{ invoice.settlementStatus.color }}">{{ invoice.settlementStatus.labelKey|trans({}, 'invoice') }}</twig:Badge>
+        {% endif %}
     {% endset %}
 
-    <twig:layout:PageHeader title="{{ invoice.number }}" :breadcrumbs="breadcrumbs" :actions="actions" :badge="badge"/>
+    <twig:layout:PageHeader title="{{ invoice.displayNumber }}" :breadcrumbs="breadcrumbs" :actions="actions" :badge="badge"/>
 
     <twig:PageContent>
         <div class="[display:grid] [grid-template-columns:1fr_320px] [gap:1.5rem] [align-items:start]">
@@ -39,6 +102,50 @@
             </div>
 
             <div class="flex flex-col [gap:1rem]">
+
+                {% if invoice.issued %}
+                    <twig:Card>
+                        <twig:CardHeader class="text-sm font-medium [padding:0.75rem_1rem]">
+                            {{ ux_icon('tabler:cash', {class: 'inline h-4 w-4'}) }}
+                            {{ 'invoice.section.payment'|trans({}, 'invoice') }}
+                        </twig:CardHeader>
+                        <twig:CardBody class="[padding:0.75rem_1rem] text-[0.8125rem] flex flex-col [gap:0.375rem]">
+                            <div class="flex justify-between"><span>{{ 'invoice.summary.gross_total'|trans({}, 'invoice') }}</span><span class="[font-family:var(--font-mono)]">{{ invoice.grossTotal|number_format(2, ',', ' ') }} {{ invoice.currency }}</span></div>
+                            <div class="flex justify-between"><span>{{ 'invoice.payment.paid'|trans({}, 'invoice') }}</span><span class="[font-family:var(--font-mono)]">{{ invoice.paidAmount|number_format(2, ',', ' ') }} {{ invoice.currency }}</span></div>
+                            <div class="flex justify-between font-medium"><span>{{ 'invoice.payment.due'|trans({}, 'invoice') }}</span><span class="[font-family:var(--font-mono)]">{{ invoice.amountDue.toDecimal|number_format(2, ',', ' ') }} {{ invoice.currency }}</span></div>
+                            {% if invoice.paidAt %}
+                                <div class="text-xs [color:var(--color-on-surface-variant)]">{{ 'invoice.payment.last_paid_at'|trans({}, 'invoice') }}: {{ invoice.paidAt|date('d.m.Y') }}</div>
+                            {% endif %}
+                            {% if invoice.acceptsPayments %}
+                                <form method="post" action="{{ path('app_invoice_register_payment', {id: invoice.id}) }}" class="flex flex-col [gap:0.5rem] [margin-top:0.5rem]">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('payment_invoice_' ~ invoice.id) }}">
+                                    <div class="flex [gap:0.5rem]">
+                                        <input type="text" inputmode="decimal" name="amount" class="form-input" value="{{ invoice.amountDue.toDecimal }}" aria-label="{{ 'invoice.payment.amount'|trans({}, 'invoice') }}">
+                                        <input type="date" name="paid_at" class="form-input" value="{{ 'now'|date('Y-m-d') }}" aria-label="{{ 'invoice.payment.date'|trans({}, 'invoice') }}">
+                                    </div>
+                                    <twig:Button variant="secondary" size="sm" type="submit">{{ 'invoice.action.register_payment'|trans({}, 'invoice') }}</twig:Button>
+                                </form>
+                            {% endif %}
+                        </twig:CardBody>
+                    </twig:Card>
+                {% endif %}
+
+                {% if corrections|length > 0 or invoice.settledAdvances|length > 0 %}
+                    <twig:Card>
+                        <twig:CardHeader class="text-sm font-medium [padding:0.75rem_1rem]">
+                            {{ ux_icon('tabler:link', {class: 'inline h-4 w-4'}) }}
+                            {{ 'invoice.section.related'|trans({}, 'invoice') }}
+                        </twig:CardHeader>
+                        <twig:CardBody class="[padding:0.75rem_1rem] text-[0.8125rem] flex flex-col [gap:0.25rem]">
+                            {% for related in corrections|merge(invoice.settledAdvances) %}
+                                <a href="{{ path('app_invoice_show', {id: related.id}) }}" class="flex justify-between [text-decoration:none] [color:var(--color-on-surface)]">
+                                    <span>{{ related.kind.labelKey|trans({}, 'invoice') }} {{ related.displayNumber }}</span>
+                                    <span class="[font-family:var(--font-mono)]">{{ related.grossTotal|number_format(2, ',', ' ') }} {{ related.currency }}</span>
+                                </a>
+                            {% endfor %}
+                        </twig:CardBody>
+                    </twig:Card>
+                {% endif %}
 
                 {# PDF History #}
                 <twig:Card>
@@ -67,6 +174,7 @@
                                         </div>
                                         <div class="text-xs [color:var(--color-on-surface-variant)] [margin-top:2px]">
                                             {{ pdf.generatedAt|date('d.m.Y H:i') }} &bull;
+                                            {% if pdf.duplicate %}{{ 'invoice.pdf.duplicate'|trans({}, 'invoice') }} &bull;{% endif %}
                                             <span
                                                 class="[text-transform:uppercase] [font-size:0.7rem]">{{ pdf.colorMode }}</span>
                                         </div>

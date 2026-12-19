@@ -36,7 +36,7 @@
                         <tr>
                             <td class="[font-family:var(--font-mono)] text-[0.8125rem]">
                                 <a href="{{ path('app_invoice_show', {id: invoice.id}) }}"
-                                   class="[color:var(--color-on-surface)] [text-decoration:none]">{{ invoice.number }}</a>
+                                   class="[color:var(--color-on-surface)] [text-decoration:none]">{{ invoice.displayNumber }}</a>
                             </td>
                             <td class="[color:var(--color-on-surface-variant)]">{{ invoice.customer.name }}</td>
                             <td class="[font-family:var(--font-mono)] text-[0.8125rem]">{{ invoice.grossTotal|number_format(2, '.', ' ') }} {{ invoice.currency }}</td>

@@ -11,13 +11,13 @@
     {% if mode == 'view' %}
 
         {% set fields = [
-            {label: 'Number',        value: entity.number},
+            {label: 'Number',        value: entity.displayNumber},
             {label: 'Status',        value: entity.status.label()},
             {label: 'Customer',      value: entity.customer.name},
             {label: 'Issue date',    value: entity.issuedAt|date('d.m.Y')},
             {label: 'Due date',      value: entity.dueAt|date('d.m.Y')},
             {label: 'Currency',      value: entity.currency},
-            {label: 'Default tax %', value: entity.defaultTaxRate},
+            {label: 'Default VAT rate', value: entity.defaultVatRate.printCode},
             {label: 'Bank account',  value: entity.bankAccount ?? '—'},
             {label: 'Payment terms', value: entity.paymentTerms ?? '—'},
             {label: 'Notes',         value: entity.notes ?? '—'},
@@ -36,7 +36,7 @@
                     {% if entity.itemsSnapshot %}
                         <ul class="list-disc pl-4 m-0">
                             {% for item in entity.itemsSnapshot|default([]) %}
-                                <li>{{ item.qty }}{{ item.unit|default('') }} "{{ item.description }}" — {{ item.price }} {{ entity.currency }} ({{ item.taxRate|default('') }}%)</li>
+                                <li>{{ item.qty }}{{ item.unit|default('') }} "{{ item.description }}" — {{ item.price }} {{ entity.currency }} ({{ item.taxRate|default('') }}{{ item.taxRate|default('') matches '/^[0-9]+$/' ? '%' }}{% if item.discount|default(0) > 0 %}, -{{ item.discount }}%{% endif %})</li>
                             {% endfor %}
                         </ul>
                     {% else %}
@@ -60,7 +60,7 @@
             {key: 'issuedAt',      label: 'Issue date'},
             {key: 'dueAt',         label: 'Due date'},
             {key: 'currency',      label: 'Currency'},
-            {key: 'defaultTaxRate',label: 'Default tax %'},
+            {key: 'defaultTaxRate',label: 'Default VAT rate'},
             {key: 'bankAccount',   label: 'Bank account'},
             {key: 'paymentTerms',  label: 'Payment terms'},
             {key: 'notes',         label: 'Notes'},
@@ -68,13 +68,13 @@
         ] %}
 
         {% set currentVals = {
-            number:        entity.number,
+            number:        entity.displayNumber,
             status:        entity.status.label(),
             customer:      entity.customer.name,
             issuedAt:      entity.issuedAt|date('d.m.Y'),
             dueAt:         entity.dueAt|date('d.m.Y'),
             currency:      entity.currency,
-            defaultTaxRate:entity.defaultTaxRate,
+            defaultTaxRate:entity.defaultVatRate.printCode,
             bankAccount:   entity.bankAccount ?? '',
             paymentTerms:  entity.paymentTerms ?? '',
             notes:         entity.notes ?? '',
@@ -82,13 +82,13 @@
         } %}
 
         {% set prevVals = previous is not null ? {
-            number:        previous.number,
+            number:        previous.displayNumber,
             status:        previous.status.label(),
             customer:      previous.customer.name,
             issuedAt:      previous.issuedAt|date('d.m.Y'),
             dueAt:         previous.dueAt|date('d.m.Y'),
             currency:      previous.currency,
-            defaultTaxRate:previous.defaultTaxRate,
+            defaultTaxRate:previous.defaultVatRate.printCode,
             bankAccount:   previous.bankAccount ?? '',
             paymentTerms:  previous.paymentTerms ?? '',
             notes:         previous.notes ?? '',
@@ -111,7 +111,7 @@
                                     {% if field.key == 'items' %}
                                         <ul class="list-disc pl-4 m-0">
                                             {% for item in previous.itemsSnapshot|default([]) %}
-                                                <li>{{ item.qty }}{{ item.unit|default('') }} "{{ item.description }}" — {{ item.price }} {{ previous.currency }} ({{ item.taxRate|default('') }}%)</li>
+                                                <li>{{ item.qty }}{{ item.unit|default('') }} "{{ item.description }}" — {{ item.price }} {{ previous.currency }} ({{ item.taxRate|default('') }}{{ item.taxRate|default('') matches '/^[0-9]+$/' ? '%' }}{% if item.discount|default(0) > 0 %}, -{{ item.discount }}%{% endif %})</li>
                                             {% endfor %}
                                         </ul>
                                     {% else %}
@@ -124,7 +124,7 @@
                                     {% if field.key == 'items' %}
                                         <ul class="list-disc pl-4 m-0">
                                             {% for item in entity.itemsSnapshot|default([]) %}
-                                                <li>{{ item.qty }}{{ item.unit|default('') }} "{{ item.description }}" — {{ item.price }} {{ entity.currency }} ({{ item.taxRate|default('') }}%)</li>
+                                                <li>{{ item.qty }}{{ item.unit|default('') }} "{{ item.description }}" — {{ item.price }} {{ entity.currency }} ({{ item.taxRate|default('') }}{{ item.taxRate|default('') matches '/^[0-9]+$/' ? '%' }}{% if item.discount|default(0) > 0 %}, -{{ item.discount }}%{% endif %})</li>
                                             {% endfor %}
                                         </ul>
                                     {% else %}

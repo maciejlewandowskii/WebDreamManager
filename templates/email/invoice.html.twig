@@ -11,7 +11,7 @@
             </td>
             <td style="vertical-align:middle;">
                 <div class="doc-type">INVOICE</div>
-                <div class="doc-number">{{ invoice.number }}</div>
+                <div class="doc-number">{{ invoice.displayNumber }}</div>
             </td>
         </tr>
     </table>
@@ -24,7 +24,7 @@
     <table class="summary-table">
         <tr>
             <td class="label">Invoice number</td>
-            <td class="val">{{ invoice.number }}</td>
+            <td class="val">{{ invoice.displayNumber }}</td>
         </tr>
         <tr>
             <td class="label">Issue date</td>

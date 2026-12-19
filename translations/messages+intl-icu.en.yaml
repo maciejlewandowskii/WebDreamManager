@@ -131,6 +131,7 @@ recurring_invoice:
         delivery: Email
         invoice_deleted: Invoice deleted
         not_delivered: Not sent
+        not_issued: Not issued
         empty: No invoices generated yet.
     list:
         search: Search recurring invoices…

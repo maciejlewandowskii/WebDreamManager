@@ -37,7 +37,7 @@
         <div>
             <label class="form-label">Currency</label>
             <select class="form-select" data-model="currency">
-                {% for c in ['PLN', 'EUR', 'USD', 'GBP'] %}
+                {% for c in this.currencies %}
                     <option value="{{ c }}" {{ currency == c ? 'selected' }}>{{ c }}</option>
                 {% endfor %}
             </select>
@@ -54,23 +54,38 @@
             <twig:FieldErrors :messages="this.getErrors('validUntil')"/>
         </div>
         <div>
-            <label class="form-label">Default Tax Rate %</label>
-            <input type="number" class="form-input editor-field" value="{{ defaultTaxRate }}"
-                   data-model="defaultTaxRate" min="0" max="100" step="1">
+            <label class="form-label">{{ 'invoice.field.default_vat_rate'|trans({}, 'invoice') }}</label>
+            <select class="form-select" data-model="defaultTaxRate">
+                {% for rate in this.vatRates %}
+                    <option value="{{ rate.value }}" {{ defaultTaxRate == rate.value ? 'selected' }}>{{ rate.labelKey|trans({}, 'invoice') }}</option>
+                {% endfor %}
+            </select>
             <twig:FieldErrors :messages="this.getErrors('defaultTaxRate')"/>
+        </div>
+        <div>
+            <label class="form-label">{{ 'invoice.field.price_method'|trans({}, 'invoice') }}</label>
+            <select class="form-select" data-model="priceMethod">
+                {% for method in this.priceMethods %}
+                    <option value="{{ method.value }}" {{ priceMethod == method.value ? 'selected' }}>{{ method.labelKey|trans({}, 'invoice') }}</option>
+                {% endfor %}
+            </select>
         </div>
     </div>
 
     {# Line items #}
+    <datalist id="quote-units">
+        {% for unit in this.units %}<option value="{{ unit }}">{% endfor %}
+    </datalist>
     <table class="editor-table [margin-bottom:1rem]">
         <thead>
         <tr>
-            <th class="[width:42%]">Description</th>
-            <th class="[width:12%]">Qty</th>
+            <th class="[width:36%]">Description</th>
+            <th class="[width:10%]">Qty</th>
             <th class="[width:8%]">Unit</th>
-            <th class="[width:15%]">Unit price</th>
-            <th class="[width:10%]">Tax %</th>
-            <th class="[width:10%] text-right">Total net</th>
+            <th class="[width:13%]">{{ (priceMethod == 'gross' ? 'invoice.item.unit_price_gross' : 'invoice.item.unit_price_net')|trans({}, 'invoice') }}</th>
+            <th class="[width:8%]">{{ 'invoice.item.discount'|trans({}, 'invoice') }}</th>
+            <th class="[width:12%]">{{ 'invoice.item.vat_rate'|trans({}, 'invoice') }}</th>
+            <th class="[width:10%] text-right">{{ (priceMethod == 'gross' ? 'invoice.item.gross' : 'invoice.item.net')|trans({}, 'invoice') }}</th>
             <th class="[width:3%]"></th>
         </tr>
         </thead>
@@ -94,13 +109,7 @@
                     <twig:FieldErrors :messages="this.getErrors('items[' ~ i ~ '][quantity]')"/>
                 </td>
                 <td>
-                    <select class="editor-field"
-                            data-model="items[{{ i }}][unit]">
-                        <option value="h" {{ (item.unit ?? 'h') == 'h' ? 'selected' }}>h</option>
-                        <option value="unit" {{ (item.unit ?? 'h') == 'unit' ? 'selected' }}>unit</option>
-                        <option value="pcs" {{ (item.unit ?? 'h') == 'pcs' ? 'selected' }}>pcs</option>
-                        <option value="day" {{ (item.unit ?? 'h') == 'day' ? 'selected' }}>day</option>
-                    </select>
+                    <input type="text" class="editor-field" list="quote-units" value="{{ item.unit }}" data-model="items[{{ i }}][unit]">
                     <twig:FieldErrors :messages="this.getErrors('items[' ~ i ~ '][unit]')"/>
                 </td>
                 <td>
@@ -114,13 +123,22 @@
                 <td>
                     <input type="number"
                            class="editor-field"
-                           value="{{ item.taxRate }}"
-                           data-model="items[{{ i }}][taxRate]"
-                           min="0" max="100" step="1">
+                           value="{{ item.discountPercent ?? '0' }}"
+                           data-model="items[{{ i }}][discountPercent]"
+                           min="0" max="100" step="0.01">
+                    <twig:FieldErrors :messages="this.getErrors('items[' ~ i ~ '][discountPercent]')"/>
+                </td>
+                <td>
+                    <select class="editor-field" data-model="items[{{ i }}][taxRate]">
+                        {% for rate in this.vatRates %}
+                            <option value="{{ rate.value }}" {{ item.taxRate == rate.value ? 'selected' }}>{{ rate.labelKey|trans({}, 'invoice') }}</option>
+                        {% endfor %}
+                    </select>
                     <twig:FieldErrors :messages="this.getErrors('items[' ~ i ~ '][taxRate]')"/>
                 </td>
+                {% set amounts = this.lineAmounts(item) %}
                 <td class="text-right [padding:0.5rem_0.75rem] [font-family:var(--font-mono)] text-[0.8125rem] [color:var(--color-on-surface-variant)] whitespace-nowrap">
-                    {{ (item.quantity * item.unitPrice)|number_format(2, '.', ' ') }}
+                    {{ amounts ? amounts.value.toDecimal|number_format(2, '.', ' ') : '—' }}
                 </td>
                 <td class="text-center">
                     <button type="button"

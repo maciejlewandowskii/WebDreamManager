@@ -5,7 +5,7 @@
         <tr>
             <td style="padding:0 0 1rem 0;">
                 <span style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.08em;color:#71717a;">Invoice Paid</span><br>
-                <span style="font-size:1.5rem;font-weight:700;font-family:monospace;">{{ invoice.number }}</span>
+                <span style="font-size:1.5rem;font-weight:700;font-family:monospace;">{{ invoice.displayNumber }}</span>
             </td>
         </tr>
     </table>
@@ -14,7 +14,7 @@
 {% block email_body %}
     <p style="margin:0 0 1rem 0;color:#a1a1aa;">Hi {{ customer.name }},</p>
     <p style="margin:0 0 1.5rem 0;">
-        Your invoice <strong style="color:#ffffff;">{{ invoice.number }}</strong>
+        Your invoice <strong style="color:#ffffff;">{{ invoice.displayNumber }}</strong>
         for <strong style="color:#ffffff;">{{ invoice.grossTotal|number_format(2, '.', ' ') }} {{ invoice.currency }}</strong>
         has been marked as paid.
     </p>

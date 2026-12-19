@@ -43,7 +43,7 @@
             <tr>
                 <td class="[font-family:var(--font-mono)] text-[0.8125rem] whitespace-nowrap">
                     <a href="{{ path('app_invoice_show', {id: invoice.id}) }}" class="[color:var(--color-on-surface)] [text-decoration:none] font-medium">
-                        {{ invoice.number }}
+                        {{ invoice.displayNumber }}
                     </a>
                 </td>
                 <td>{{ invoice.customer.name }}</td>
@@ -52,7 +52,11 @@
                 <td class="[font-family:var(--font-mono)] text-[0.8125rem] [color:var(--color-on-surface-variant)]">{{ invoice.netTotal|number_format(2, '.', ' ') }}</td>
                 <td class="[font-family:var(--font-mono)] text-[0.8125rem] font-bold">{{ invoice.grossTotal|number_format(2, '.', ' ') }} {{ invoice.currency }}</td>
                 <td>
-                    <span class="badge badge-{{ invoice.status.color }}">{{ invoice.status.value }}</span>
+                    <span class="badge badge-outline">{{ invoice.kind.labelKey|trans({}, 'invoice') }}</span>
+                    <span class="badge badge-{{ invoice.status.color }}">{{ invoice.status.labelKey|trans({}, 'invoice') }}</span>
+                    {% if invoice.issued and invoice.kind.fiscal and invoice.settlementStatus.value != 'unpaid' %}
+                        <span class="badge badge-{{ invoice.settlementStatus.color }}">{{ invoice.settlementStatus.labelKey|trans({}, 'invoice') }}</span>
+                    {% endif %}
                 </td>
                 <td class="text-right">
                     <a href="{{ path('app_invoice_show', {id: invoice.id}) }}" class="btn btn-ghost btn-sm">

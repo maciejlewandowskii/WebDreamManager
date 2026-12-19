@@ -131,6 +131,7 @@ recurring_invoice:
         delivery: E-mail
         invoice_deleted: Faktura usunięta
         not_delivered: Nie wysłano
+        not_issued: Nie wystawiono
         empty: Nie wygenerowano jeszcze żadnych faktur.
     list:
         search: Szukaj faktur cyklicznych…

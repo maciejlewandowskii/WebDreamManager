@@ -305,10 +305,11 @@
     <table class="items">
         <thead>
         <tr>
-            <th style="width:46%">Description</th>
+            <th style="width:38%">Description</th>
             <th class="r" style="width:8%">Qty</th>
-            <th class="r" style="width:14%">Unit price</th>
-            <th class="r" style="width:8%">Tax</th>
+            <th class="r" style="width:14%">{{ (quote.priceMethod.value == 'gross' ? 'invoice.item.unit_price_gross' : 'invoice.item.unit_price_net')|trans({}, 'invoice') }}</th>
+            <th class="r" style="width:8%">{{ 'invoice.item.discount'|trans({}, 'invoice') }}</th>
+            <th class="r" style="width:8%">{{ 'invoice.item.vat_rate'|trans({}, 'invoice') }}</th>
             <th class="r" style="width:12%">Net</th>
             <th class="r" style="width:12%">Gross</th>
         </tr>
@@ -319,13 +320,37 @@
                 <td class="desc">{{ item.description }}</td>
                 <td class="r">{{ item.quantity|number_format(2, '.', ' ') }}{{ item.unit }}</td>
                 <td class="r">{{ item.unitPrice|number_format(2, '.', ' ') }}</td>
-                <td class="r">{{ item.taxRate }}%</td>
+                <td class="r">{{ item.discountPercent > 0 ? (item.discountPercent + 0) ~ '%' : '' }}</td>
+                <td class="r">{{ item.vatRate.printCode }}</td>
                 <td class="r">{{ item.netTotal|number_format(2, '.', ' ') }}</td>
                 <td class="r">{{ item.grossTotal|number_format(2, '.', ' ') }}</td>
             </tr>
         {% endfor %}
         </tbody>
     </table>
+
+    {% if quote.vatBreakdown.lines|length > 1 %}
+        <table class="items" style="margin-top: 16px; width: 60%; margin-left: 40%;">
+            <thead>
+            <tr>
+                <th>{{ 'invoice.summary.rate'|trans({}, 'invoice') }}</th>
+                <th class="r">{{ 'invoice.summary.net'|trans({}, 'invoice') }}</th>
+                <th class="r">{{ 'invoice.summary.vat'|trans({}, 'invoice') }}</th>
+                <th class="r">{{ 'invoice.summary.gross'|trans({}, 'invoice') }}</th>
+            </tr>
+            </thead>
+            <tbody>
+            {% for line in quote.vatBreakdown.lines %}
+                <tr>
+                    <td>{{ line.rate.printCode }}</td>
+                    <td class="r">{{ line.net.toDecimal|number_format(2, '.', ' ') }}</td>
+                    <td class="r">{{ line.vat.toDecimal|number_format(2, '.', ' ') }}</td>
+                    <td class="r">{{ line.gross.toDecimal|number_format(2, '.', ' ') }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    {% endif %}
 
     <div class="totals-wrap">
         <div class="totals-spacer"></div>

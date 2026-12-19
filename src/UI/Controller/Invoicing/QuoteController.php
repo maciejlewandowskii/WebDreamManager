@@ -22,6 +22,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[IsGranted('ROLE_USER')]
 #[Route('/quotes', name: 'app_quote_')]
@@ -40,6 +41,7 @@ final class QuoteController extends AppController
         #[AutowireIterator('app.quote.send_email')] private readonly iterable $sendEmailHandlers,
         #[AutowireIterator('app.quote.delete')] private readonly iterable $deleteHandlers,
         #[AutowireIterator('app.issue_tracker.export_quote')] private readonly iterable $exportIssuesHandlers,
+        private readonly TranslatorInterface $translator,
     ) {
     }
 
@@ -155,7 +157,7 @@ final class QuoteController extends AppController
 
         new PipelineProcessor($this->generatePdfHandlers)->run(new GenerateQuotePdfCommand($quote));
 
-        $this->addFlash('success', 'PDF generated successfully.');
+        $this->addFlash('success', $this->translator->trans('PDF generated successfully.'));
 
         return $this->redirectToRoute('app_quote_show', ['id' => $quote->getId()]);
     }
@@ -188,7 +190,7 @@ final class QuoteController extends AppController
 
         $customerEmail = $quote->getCustomer()->getEmail();
         if ($customerEmail === null) {
-            $this->addFlash('error', 'Customer has no email address.');
+            $this->addFlash('error', $this->translator->trans('Customer has no email address.'));
             return $this->redirectToRoute('app_quote_show', ['id' => $quote->getId()]);
         }
 
@@ -197,7 +199,7 @@ final class QuoteController extends AppController
             new SendQuoteEmailCommand($quote, $pdfId !== '' ? $pdfId : null)
         );
 
-        $this->addFlash('success', 'Quote sent to ' . $customerEmail . '.');
+        $this->addFlash('success', $this->translator->trans('Quote sent to %email%.', ['%email%' => $customerEmail]));
 
         return $this->redirectToRoute('app_quote_show', ['id' => $quote->getId()]);
     }
@@ -239,7 +241,7 @@ final class QuoteController extends AppController
     {
         if ($this->isCsrfTokenValid('delete_quote_' . $quote->getId(), (string) $request->request->get('_token'))) {
             new PipelineProcessor($this->deleteHandlers)->run(new DeleteQuoteCommand($quote));
-            $this->addFlash('success', 'Quote deleted successfully.');
+            $this->addFlash('success', $this->translator->trans('Quote deleted successfully.'));
         }
 
         return $this->redirectToReferer($request, 'app_quote_index');

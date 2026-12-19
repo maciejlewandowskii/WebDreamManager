@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ locales|first }}">
 <head>
     <meta charset="UTF-8">
     <style>
@@ -242,126 +242,327 @@
             border-top: 1px solid var(--border);
             padding-top: 10px;
         }
+
+        .doc-title { font-size: 9pt; font-weight: bold; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 4px; }
+        .doc-flag { display: inline-block; margin-top: 6px; padding: 2px 8px; border: 1px solid var(--text-muted); font-size: 8pt; font-weight: bold; letter-spacing: 0.08em; }
+        .parties { display: table; table-layout: fixed; width: 100%; margin-bottom: 24px; }
+        .party { display: table-cell; width: 50%; word-wrap: break-word; vertical-align: top; padding-right: 16px; }
+        .dates { display: table; width: 100%; margin-bottom: 24px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+        .dates-cell { display: table-cell; padding: 10px 8px 10px 0; vertical-align: top; }
+        .section-title { font-size: 8pt; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--text-outline); margin: 18px 0 8px; }
+        table.items th, table.items td { font-size: 8.5pt; padding: 7px 5px; }
+        table.items td.r { font-size: 8.5pt; }
+        table.items tr.muted td { color: var(--text-muted); }
+        table.summary { width: 100%; border-collapse: collapse; }
+        table.summary th { font-size: 7.5pt; font-weight: 600; text-transform: uppercase; color: var(--text-outline); text-align: right; padding: 4px 5px; border-bottom: 1px solid var(--border); }
+        table.summary th:first-child, table.summary td:first-child { text-align: left; }
+        table.summary td { font-size: 8.5pt; text-align: right; padding: 4px 5px; font-family: DejaVu Sans Mono, monospace; white-space: nowrap; }
+        table.summary tr.total td { font-weight: bold; border-top: 1px solid var(--border); }
+        .annotations { margin-top: 16px; font-size: 8.5pt; line-height: 1.6; }
+        .annotations strong { text-transform: uppercase; }
+        .in-words { margin-top: 8px; font-size: 8.5pt; color: var(--text-muted); }
+        .signature { display: table; width: 100%; margin-top: 28px; font-size: 8.5pt; color: var(--text-muted); }
+        .signature-cell { display: table-cell; width: 50%; }
     </style>
 </head>
 <body>
+{% import _self as m %}
+{% macro t(key, locales, params = {}) %}{% for locale in locales %}{{ key|trans(params, 'invoice', locale) }}{% if not loop.last %} / {% endif %}{% endfor %}{% endmacro %}
+{% macro party(snapshot, locales, show_address) %}
+    <div class="meta-value">{{ snapshot.name }}</div>
+    {% if show_address %}
+        {% if snapshot.street %}<div class="meta-detail">{{ snapshot.street }}</div>{% endif %}
+        {% if snapshot.cityLine or (snapshot.countryCode and snapshot.countryCode != 'PL') %}
+            <div class="meta-detail">{{ snapshot.cityLine }}{% if snapshot.countryCode and snapshot.countryCode != 'PL' %}, {{ snapshot.countryCode }}{% endif %}</div>
+        {% endif %}
+    {% endif %}
+    {% if snapshot.displayTaxId %}
+        <div class="meta-detail">{{ ('invoice.pdf.tax_id_' ~ snapshot.idType.value)|trans({}, 'invoice', locales|first) }}: {{ snapshot.displayTaxId }}</div>
+    {% endif %}
+{% endmacro %}
+
+{% set cur = invoice.currency %}
+{% set fmt = (locales|first) == 'pl' ? [',', ' '] : ['.', ','] %}
+{% set breakdown = invoice.vatBreakdown %}
+{% set foreign = invoice.foreignCurrency %}
 
 <div class="header">
     <div class="header-left">
-        <div class="lbl-upper">From</div>
-        <div class="company-name">{{ company_name }}</div>
-        {% if (show_company_address and company_address) or company_email %}
+        <div class="lbl-upper">{{ m.t('invoice.pdf.seller', locales) }}</div>
+        <div class="company-name">{{ seller.name ?: company_name }}</div>
+        {% if (show_company_address and (seller.street or company_address)) or seller.email %}
             <div class="company-sub">
-                {% if show_company_address and company_address %}{{ company_address }}{% if company_email %} &bull; {% endif %}{% endif %}
-                {% if company_email %}{{ company_email }}{% endif %}
+                {% if show_company_address %}{{ seller.street ?: company_address }} {{ seller.cityLine }}{% if seller.email %} &bull; {% endif %}{% endif %}
+                {% if seller.email %}{{ seller.email }}{% endif %}
             </div>
         {% endif %}
     </div>
     <div class="header-right">
-        <div class="lbl-upper">Invoice</div>
-        <div class="doc-number">{{ invoice.number }}</div>
+        <div class="doc-title">{{ m.t('invoice.pdf.title.' ~ invoice.kind.value, locales) }}</div>
+        <div class="doc-number">{{ invoice.number ?? m.t('invoice.pdf.draft', locales) }}</div>
+        {% if duplicateIssuedAt %}
+            <div class="doc-flag">{{ m.t('invoice.pdf.duplicate', locales) }} &bull; {{ duplicateIssuedAt|date('d.m.Y') }}</div>
+        {% elseif invoice.draft %}
+            <div class="doc-flag">{{ m.t('invoice.pdf.draft_flag', locales) }}</div>
+        {% endif %}
     </div>
 </div>
 
 <div class="body">
 
-    <div class="meta-row">
-        <div class="meta-cell">
-            <div class="lbl-upper">Billed to</div>
-            <div class="meta-value">{{ invoice.customer.name }}</div>
-            {% if invoice.customer.company %}
-                <div class="meta-detail">{{ invoice.customer.company }}</div>{% endif %}
-            {% if invoice.customer.taxId %}
-                <div class="meta-detail">NIP: {{ invoice.customer.taxId }}</div>{% endif %}
-            {% if invoice.customer.address %}
-                <div class="meta-detail">{{ invoice.customer.address }}{% if invoice.customer.city %}, {{ invoice.customer.city }}{% endif %}</div>{% endif %}
-            {% if invoice.customer.email %}
-                <div class="meta-detail">{{ invoice.customer.email }}</div>{% endif %}
+    <div class="dates">
+        <div class="dates-cell">
+            <div class="lbl-upper">{{ m.t('invoice.pdf.issued_at', locales) }}</div>
+            <div class="meta-value" style="font-size: 9.5pt;">{{ invoice.issuedAt|date('d.m.Y') }}{% if invoice.placeOfIssue %}, {{ invoice.placeOfIssue }}{% endif %}</div>
         </div>
-        <div class="meta-cell text-right">
-            <div class="meta-dates">
-                <div class="meta-dates-cell">
-                    <div class="lbl-upper">Issue date</div>
-                    <div class="meta-value" style="font-size: 10pt;">{{ invoice.issuedAt|date('d.m.Y') }}</div>
-                </div>
-                <div class="meta-dates-cell">
-                    <div class="lbl-upper">Due date</div>
-                    <div class="meta-value" style="font-size: 10pt;">{{ invoice.dueAt|date('d.m.Y') }}</div>
-                </div>
+        {% if invoice.salePeriodStart and invoice.salePeriodEnd %}
+            <div class="dates-cell">
+                <div class="lbl-upper">{{ m.t('invoice.pdf.sale_period', locales) }}</div>
+                <div class="meta-value" style="font-size: 9.5pt;">{{ invoice.salePeriodStart|date('d.m.Y') }} – {{ invoice.salePeriodEnd|date('d.m.Y') }}</div>
             </div>
-            
-            {% if invoice.bankAccount %}
-            <div style="margin-top: 24px;">
-                <div class="lbl-upper">Bank account</div>
-                <div class="meta-value" style="font-size: 10pt; font-family: DejaVu Sans Mono, monospace;">{{ invoice.bankAccount }}</div>
-            </div>
+        {% endif %}
+        <div class="dates-cell">
+            <div class="lbl-upper">{{ m.t(invoice.kind.value == 'advance' ? 'invoice.pdf.payment_received_at' : 'invoice.pdf.sale_date', locales) }}</div>
+            <div class="meta-value" style="font-size: 9.5pt;">{{ (invoice.saleDate ?? invoice.salePeriodEnd ?? invoice.issuedAt)|date('d.m.Y') }}</div>
+        </div>
+        <div class="dates-cell">
+            <div class="lbl-upper">{{ m.t('invoice.pdf.due_at', locales) }}</div>
+            <div class="meta-value" style="font-size: 9.5pt;">{{ invoice.dueAt|date('d.m.Y') }}</div>
+        </div>
+        <div class="dates-cell">
+            <div class="lbl-upper">{{ m.t('invoice.pdf.payment_method', locales) }}</div>
+            <div class="meta-value" style="font-size: 9.5pt;">{{ m.t(invoice.paymentMethod.labelKey, locales) }}</div>
+        </div>
+    </div>
+
+    <div class="parties">
+        <div class="party">
+            <div class="lbl-upper">{{ m.t('invoice.pdf.seller', locales) }}</div>
+            {{ m.party(seller, locales, true) }}
+        </div>
+        <div class="party">
+            <div class="lbl-upper">{{ m.t('invoice.pdf.buyer', locales) }}</div>
+            {% if invoice.buyer.empty %}
+                <div class="meta-value">{{ invoice.customer.company ?? invoice.customer.name }}</div>
+            {% else %}
+                {{ m.party(invoice.buyer, locales, true) }}
             {% endif %}
         </div>
     </div>
 
-    <hr class="divider">
+    {% if invoice.thirdParties is not empty %}
+        <div style="margin-bottom: 24px;">
+            {% for party in invoice.thirdParties %}
+                <div style="margin-bottom: 8px;">
+                    <div class="lbl-upper">{{ m.t(party.role.labelKey, locales) }}{% if party.share %} ({{ party.share }}%){% endif %}</div>
+                    <div class="meta-value" style="font-size: 9.5pt;">{{ party.name }}</div>
+                    <div class="meta-detail">
+                        {{ [party.street, party.cityLine, party.countryCode != 'PL' ? party.countryCode : null]|filter(v => v is not empty)|join(', ') }}
+                        {% if party.taxId %}{% if party.street or party.cityLine %}&bull; {% endif %}{{ m.t('invoice.pdf.tax_id_' ~ party.idType.value, locales) }}: {{ party.taxId }}{% endif %}
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
 
-    <table class="items">
-        <thead>
-        <tr>
-            <th style="width:46%">Description</th>
-            <th class="r" style="width:8%">Qty</th>
-            <th class="r" style="width:14%">Unit price</th>
-            <th class="r" style="width:8%">Tax</th>
-            <th class="r" style="width:12%">Net</th>
-            <th class="r" style="width:12%">Gross</th>
-        </tr>
-        </thead>
-        <tbody>
-        {% for item in invoice.items %}
+    {% if invoice.kind.value == 'correction' and invoice.correctedInvoice %}
+        {% set original = invoice.correctedInvoice %}
+        <div class="notes" style="margin-top: 0; margin-bottom: 16px;">
+            {{ m.t('invoice.pdf.corrects', locales) }}: <strong>{{ original.displayNumber }}</strong>
+            {{ m.t('invoice.pdf.of_date', locales) }} {{ original.issuedAt|date('d.m.Y') }}
+            {% if invoice.correctionReason %}<br>{{ m.t('invoice.pdf.correction_reason', locales) }}: {{ invoice.correctionReason }}{% endif %}
+        </div>
+        {% if invoice.buyerCorrected %}
+            <div style="margin-bottom: 16px;">
+                <div class="lbl-upper">{{ m.t('invoice.pdf.buyer_before_correction', locales) }}</div>
+                {{ m.party(invoice.buyerBefore, locales, true) }}
+            </div>
+        {% endif %}
+    {% endif %}
+
+    {% macro items_table(items, invoice, locales, fmt) %}
+        {% import _self as m %}
+        {% set gross = invoice.priceMethod.value == 'gross' %}
+        {% set showDiscount = items|filter(i => i.hasDiscount)|length > 0 %}
+        <table class="items">
+            <thead>
             <tr>
-                <td class="desc">{{ item.description }}</td>
-                <td class="r">{{ item.quantity|number_format(2, '.', ' ') }}{{ item.unit }}</td>
-                <td class="r">{{ item.unitPrice|number_format(2, '.', ' ') }}</td>
-                <td class="r">{{ item.taxRate }}%</td>
-                <td class="r">{{ item.netTotal|number_format(2, '.', ' ') }}</td>
-                <td class="r">{{ item.grossTotal|number_format(2, '.', ' ') }}</td>
+                <th style="width:4%">{{ m.t('invoice.pdf.lp', locales) }}</th>
+                <th style="width:30%">{{ m.t('invoice.pdf.item_name', locales) }}</th>
+                <th class="r">{{ m.t('invoice.pdf.quantity', locales) }}</th>
+                <th>{{ m.t('invoice.pdf.unit', locales) }}</th>
+                <th class="r">{{ m.t(gross ? 'invoice.pdf.unit_price_gross' : 'invoice.pdf.unit_price_net', locales) }}</th>
+                {% if showDiscount %}<th class="r">{{ m.t('invoice.pdf.discount', locales) }}</th>{% endif %}
+                <th class="r">{{ m.t('invoice.pdf.vat_rate', locales) }}</th>
+                <th class="r">{{ m.t('invoice.pdf.net_value', locales) }}</th>
+                <th class="r">{{ m.t('invoice.pdf.gross_value', locales) }}</th>
             </tr>
-        {% endfor %}
-        </tbody>
-    </table>
+            </thead>
+            <tbody>
+            {% for item in items %}
+                <tr>
+                    <td>{{ loop.index }}</td>
+                    <td class="desc">{{ item.description }}{% if item.gtuCode %} <span style="color: var(--text-outline); font-size: 7pt;">{{ item.gtuCode.value }}</span>{% endif %}{% if item.pkwiu or item.cnCode %}<div style="color: var(--text-outline); font-size: 7pt;">{{ [item.pkwiu ? 'PKWiU ' ~ item.pkwiu : null, item.cnCode ? 'CN ' ~ item.cnCode : null]|filter(v => v is not null)|join(' · ') }}</div>{% endif %}</td>
+                    <td class="r">{{ item.quantity|number_format(4, fmt[0], fmt[1])|trim('0', 'right')|trim(fmt[0], 'right') }}</td>
+                    <td>{{ item.unit }}</td>
+                    <td class="r">{{ item.unitPrice|number_format(2, fmt[0], fmt[1]) }}</td>
+                    {% if showDiscount %}<td class="r">{{ item.hasDiscount ? (item.discountPercent + 0) ~ '%' : '' }}</td>{% endif %}
+                    <td class="r">{{ item.vatRate.printCode }}</td>
+                    <td class="r">{{ item.netAmount|number_format(2, fmt[0], fmt[1]) }}</td>
+                    <td class="r">{{ item.grossAmount|number_format(2, fmt[0], fmt[1]) }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    {% endmacro %}
+
+    {% macro summary_table(breakdown, cur, foreign, locales, fmt, title) %}
+        {% import _self as m %}
+        <div class="section-title">{{ title }}</div>
+        <table class="summary">
+            <thead>
+            <tr>
+                <th>{{ m.t('invoice.pdf.vat_rate', locales) }}</th>
+                <th>{{ m.t('invoice.pdf.net_value', locales) }}</th>
+                <th>{{ m.t('invoice.pdf.vat_amount', locales) }}</th>
+                <th>{{ m.t('invoice.pdf.gross_value', locales) }}</th>
+                {% if foreign %}<th>{{ m.t('invoice.pdf.vat_amount_pln', locales) }}</th>{% endif %}
+            </tr>
+            </thead>
+            <tbody>
+            {% for line in breakdown.lines %}
+                <tr>
+                    <td>{{ line.rate.printCode }}</td>
+                    <td>{{ line.net.toDecimal|number_format(2, fmt[0], fmt[1]) }}</td>
+                    <td>{{ line.vat.toDecimal|number_format(2, fmt[0], fmt[1]) }}</td>
+                    <td>{{ line.gross.toDecimal|number_format(2, fmt[0], fmt[1]) }}</td>
+                    {% if foreign %}<td>{{ line.vatPln ? line.vatPln.toDecimal|number_format(2, fmt[0], fmt[1]) : '—' }}</td>{% endif %}
+                </tr>
+            {% endfor %}
+            <tr class="total">
+                <td>{{ m.t('invoice.pdf.total', locales) }}</td>
+                <td>{{ breakdown.netTotal.toDecimal|number_format(2, fmt[0], fmt[1]) }} {{ cur }}</td>
+                <td>{{ breakdown.vatTotal.toDecimal|number_format(2, fmt[0], fmt[1]) }} {{ cur }}</td>
+                <td>{{ breakdown.grossTotal.toDecimal|number_format(2, fmt[0], fmt[1]) }} {{ cur }}</td>
+                {% if foreign %}<td>{{ breakdown.vatTotalPln ? breakdown.vatTotalPln.toDecimal|number_format(2, fmt[0], fmt[1]) ~ ' PLN' : '—' }}</td>{% endif %}
+            </tr>
+            </tbody>
+        </table>
+    {% endmacro %}
+
+    {% if invoice.kind.value == 'correction' %}
+        {% if invoice.documentedKind.value == 'advance' %}
+            <div class="meta-detail">{{ m.t('invoice.pdf.advance_before', locales) }}: {{ invoice.advanceAmountBefore|number_format(2, fmt[0], fmt[1]) }} {{ cur }} &rarr; {{ m.t('invoice.pdf.advance_after', locales) }}: {{ invoice.advanceAmount|number_format(2, fmt[0], fmt[1]) }} {{ cur }}</div>
+        {% endif %}
+        <div class="section-title">{{ m.t('invoice.pdf.before_correction', locales) }}</div>
+        {{ m.items_table(invoice.beforeItems, invoice, locales, fmt) }}
+        <div class="section-title">{{ m.t('invoice.pdf.after_correction', locales) }}</div>
+        {{ m.items_table(invoice.lineItems, invoice, locales, fmt) }}
+        {{ m.summary_table(invoice.breakdownBeforeCorrection, cur, foreign, locales, fmt, m.t('invoice.pdf.summary_before', locales)) }}
+        {{ m.summary_table(invoice.breakdownAfterCorrection, cur, foreign, locales, fmt, m.t('invoice.pdf.summary_after', locales)) }}
+        {{ m.summary_table(breakdown, cur, foreign, locales, fmt, m.t('invoice.pdf.summary_difference', locales)) }}
+    {% elseif invoice.kind.value in ['advance', 'final'] %}
+        <div class="section-title">{{ m.t('invoice.pdf.order', locales) }}</div>
+        {{ m.items_table(invoice.lineItems, invoice, locales, fmt) }}
+        {{ m.summary_table(invoice.orderBreakdown, cur, false, locales, fmt, m.t('invoice.pdf.summary_order', locales)) }}
+        {% if invoice.kind.value == 'final' %}
+            <div class="section-title">{{ m.t('invoice.pdf.settled_advances', locales) }}</div>
+            <table class="summary">
+                {% for advance in invoice.settledAdvances %}
+                    {% set settled = advance.breakdownAsOf(invoice.issuedAt) %}
+                    <tr>
+                        <td>{{ advance.displayNumber }} ({{ advance.issuedAt|date('d.m.Y') }})</td>
+                        <td>{{ settled.netTotal.toDecimal|number_format(2, fmt[0], fmt[1]) }}</td>
+                        <td>{{ settled.vatTotal.toDecimal|number_format(2, fmt[0], fmt[1]) }}</td>
+                        <td>{{ settled.grossTotal.toDecimal|number_format(2, fmt[0], fmt[1]) }} {{ cur }}</td>
+                    </tr>
+                {% endfor %}
+            </table>
+            {{ m.summary_table(breakdown, cur, foreign, locales, fmt, m.t('invoice.pdf.summary_remaining', locales)) }}
+        {% else %}
+            {{ m.summary_table(breakdown, cur, foreign, locales, fmt, m.t('invoice.pdf.summary_advance', locales)) }}
+        {% endif %}
+    {% else %}
+        {{ m.items_table(invoice.lineItems, invoice, locales, fmt) }}
+        {{ m.summary_table(breakdown, cur, foreign, locales, fmt, m.t('invoice.pdf.vat_summary', locales)) }}
+    {% endif %}
+
+    {% set hours = invoice.lineItems|filter(i => i.unit == constant('App\\Domain\\Invoicing\\ValueObject\\Unit::HOUR'))|reduce((carry, i) => carry + i.quantity, 0) %}
 
     <div class="totals-wrap">
-        <div class="totals-spacer"></div>
+        <div class="totals-spacer">
+            {% if foreign and invoice.exchangeRateValue %}
+                <div class="in-words">
+                    {{ m.t('invoice.pdf.exchange_rate', locales, {'%currency%': cur, '%rate%': invoice.exchangeRateValue + 0, '%table%': invoice.exchangeRateTable, '%date%': invoice.exchangeRateDate|date('d.m.Y')}) }}
+                </div>
+            {% endif %}
+        </div>
         <div class="totals-table-wrap">
             <table class="totals">
-                <tr>
-                    <td class="lbl">Net total</td>
-                    <td class="amt">{{ invoice.netTotal|number_format(2, '.', ' ') }} {{ invoice.currency }}</td>
-                </tr>
-                <tr>
-                    <td class="lbl">VAT</td>
-                    <td class="amt">{{ invoice.taxTotal|number_format(2, '.', ' ') }} {{ invoice.currency }}</td>
-                </tr>
+                {% if hours > 0 %}
+                    <tr>
+                        <td class="lbl">{{ m.t('invoice.pdf.total_hours', locales) }}</td>
+                        <td class="amt">{{ hours|number_format(2, fmt[0], fmt[1]) }} h</td>
+                    </tr>
+                {% endif %}
+                {% if invoice.paidAmount > 0 %}
+                    <tr>
+                        <td class="lbl">{{ m.t('invoice.pdf.paid', locales) }}</td>
+                        <td class="amt">{{ invoice.paidAmount|number_format(2, fmt[0], fmt[1]) }} {{ cur }}</td>
+                    </tr>
+                {% endif %}
                 <tr class="gross">
-                    <td class="lbl">Total due</td>
-                    <td class="amt">{{ invoice.grossTotal|number_format(2, '.', ' ') }} {{ invoice.currency }}</td>
+                    <td class="lbl">{{ m.t(invoice.kind.value == 'correction' ? 'invoice.pdf.correction_amount' : (invoice.paidAmount > 0 ? 'invoice.pdf.amount_due' : 'invoice.pdf.total_due'), locales) }}</td>
+                    <td class="amt">{{ (invoice.paidAmount > 0 ? invoice.amountDue.toDecimal : invoice.grossTotal)|number_format(2, fmt[0], fmt[1]) }} {{ cur }}</td>
                 </tr>
             </table>
+            <div class="in-words">
+                {{ m.t('invoice.pdf.in_words', locales) }}: {{ (invoice.paidAmount > 0 ? invoice.amountDue : invoice.grossMoney)|amount_in_words }}
+            </div>
         </div>
     </div>
 
-    {% if invoice.notes %}
-        <div class="notes">
-            {{ invoice.notes }}
-        </div>
+    <div class="annotations">
+        {% if invoice.splitPayment %}<div><strong>{{ 'invoice.pdf.annotation.split_payment'|trans({}, 'invoice', 'pl') }}</strong>{% if 'en' in locales %} ({{ 'invoice.pdf.annotation.split_payment'|trans({}, 'invoice', 'en') }}){% endif %}</div>{% endif %}
+        {% if invoice.cashAccounting %}<div><strong>{{ 'invoice.pdf.annotation.cash_accounting'|trans({}, 'invoice', 'pl') }}</strong>{% if 'en' in locales %} ({{ 'invoice.pdf.annotation.cash_accounting'|trans({}, 'invoice', 'en') }}){% endif %}</div>{% endif %}
+        {% if invoice.selfBilling %}<div><strong>{{ 'invoice.pdf.annotation.self_billing'|trans({}, 'invoice', 'pl') }}</strong>{% if 'en' in locales %} ({{ 'invoice.pdf.annotation.self_billing'|trans({}, 'invoice', 'en') }}){% endif %}</div>{% endif %}
+        {% if invoice.reverseCharge %}<div><strong>{{ 'invoice.pdf.annotation.reverse_charge'|trans({}, 'invoice', 'pl') }}</strong>{% if 'en' in locales %} ({{ 'invoice.pdf.annotation.reverse_charge'|trans({}, 'invoice', 'en') }}){% endif %}</div>{% endif %}
+        {% if invoice.marginScheme %}<div><strong>{{ ('invoice.pdf.annotation.margin.' ~ invoice.marginScheme.value)|trans({}, 'invoice', 'pl') }}</strong>{% if 'en' in locales %} ({{ ('invoice.pdf.annotation.margin.' ~ invoice.marginScheme.value)|trans({}, 'invoice', 'en') }}){% endif %}</div>{% endif %}
+        {% if invoice.hasExemptItems and invoice.exemptionBasis %}<div>{{ m.t('invoice.pdf.exemption_basis', locales) }}: {{ invoice.exemptionBasis }}</div>{% endif %}
+    </div>
+
+    {% if invoice.bankAccount and invoice.paymentMethod.value == 'transfer' %}
+        <div class="section-title">{{ m.t('invoice.pdf.bank_account', locales) }}</div>
+        <div class="meta-value" style="font-size: 9.5pt; font-family: DejaVu Sans Mono, monospace;">{{ invoice.bankAccount }}</div>
+        {% if invoice.bankName or invoice.bankSwift %}
+            <div class="meta-detail">{{ invoice.bankName }}{% if invoice.bankSwift %} &bull; SWIFT/BIC: {{ invoice.bankSwift }}{% endif %}</div>
+        {% endif %}
     {% endif %}
+
+    {% if invoice.paymentTerms %}
+        <div class="meta-detail" style="margin-top: 8px;">{{ invoice.paymentTerms }}</div>
+    {% endif %}
+
+    {% if invoice.notes %}
+        <div class="notes">{{ invoice.notes|nl2br }}</div>
+    {% endif %}
+
+    <div class="signature">
+        <div class="signature-cell">
+            {% if invoice.issuerName %}{{ m.t('invoice.pdf.issued_by', locales) }}: {{ invoice.issuerName }}{% endif %}
+        </div>
+    </div>
 
 </div>
 
 <div class="footer-static">
-    {{ company_name }} &bull; Generated {{ "now"|date('d.m.Y') }}
+    {{ seller.name ?: company_name }}{% if seller.displayTaxId %} &bull; NIP {{ seller.displayTaxId }}{% endif %} &bull; {{ m.t('invoice.pdf.generated', locales) }} {{ "now"|date('d.m.Y') }}
 </div>
 
 <script type="text/php">
     if (isset($pdf)) {
         $font = $fontMetrics->get_font("DejaVu Sans", "normal");
-        $pdf->page_text(510, $pdf->get_height() - 10, "Page {PAGE_NUM} / {PAGE_COUNT}", $font, 7.5, [0.63, 0.63, 0.67]);
+        $pdf->page_text(510, $pdf->get_height() - 10, "{PAGE_NUM} / {PAGE_COUNT}", $font, 7.5, [0.63, 0.63, 0.67]);
     }
 </script>
 
