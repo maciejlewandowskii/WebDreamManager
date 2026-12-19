@@ -19,6 +19,7 @@ final readonly class StripeGateway implements PaymentGatewayInterface
         private StripeClient $stripe,
         #[Autowire(env: 'STRIPE_PUBLISHABLE_KEY')] private string $publishableKey,
         private LoggerService $logger,
+        private PaymentIntentVerifier $verifier,
     ) {}
 
     public function getClientConfig(): array
@@ -53,17 +54,10 @@ final readonly class StripeGateway implements PaymentGatewayInterface
         return (string) $intent->client_secret;
     }
 
-    public function getPaymentStatus(string $sessionId): PaymentStatus
+    public function getPaymentStatus(Invoice $invoice, string $sessionId): PaymentStatus
     {
         try {
-            $status = $this->stripe->paymentIntents->retrieve($sessionId)->status;
-
-            return match($status) {
-                'succeeded', 'processing'                                      => PaymentStatus::Paid,
-                'requires_payment_method', 'requires_confirmation',
-                'requires_action', 'requires_capture', 'canceled'             => PaymentStatus::Unpaid,
-                default                                                        => PaymentStatus::Unknown,
-            };
+            return $this->verifier->statusFor($this->stripe->paymentIntents->retrieve($sessionId), $invoice);
         } catch (ApiErrorException) {
             return PaymentStatus::Unknown;
         }

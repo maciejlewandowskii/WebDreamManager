@@ -69,19 +69,17 @@ final class InvoicePaymentController extends AbstractController
     #[Route('/{token}/return', name: 'return')]
     public function return(string $token, Request $request): Response
     {
-        $invoice        = $this->findByToken($token);
-        $paymentIntent  = (string) $request->query->get('payment_intent', '');
-        $redirectStatus = (string) $request->query->get('redirect_status', '');
+        $invoice       = $this->findByToken($token);
+        $paymentIntent = (string) $request->query->get('payment_intent', '');
+        $alreadyPaid   = $invoice->getStatus() === InvoiceStatus::Paid;
 
-        $status = match($redirectStatus) {
-            'succeeded', 'processing' => PaymentStatus::Paid,
-            'failed', 'canceled'      => PaymentStatus::Unpaid,
-            default => $paymentIntent !== ''
-                ? $this->gateway->getPaymentStatus($paymentIntent)
-                : PaymentStatus::Unknown,
+        $status = match (true) {
+            $alreadyPaid          => PaymentStatus::Paid,
+            $paymentIntent !== '' => $this->gateway->getPaymentStatus($invoice, $paymentIntent),
+            default               => PaymentStatus::Unknown,
         };
 
-        if ($status === PaymentStatus::Paid) {
+        if ($status === PaymentStatus::Paid && !$alreadyPaid) {
             new PipelineProcessor($this->markPaidHandlers)->run(new MarkInvoicePaidCommand($invoice));
         }
 

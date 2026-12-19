@@ -23,7 +23,10 @@ interface PaymentGatewayInterface
      */
     public function createEmbeddedCheckout(Invoice $invoice, string $returnUrl): string;
 
-    public function getPaymentStatus(string $sessionId): PaymentStatus;
+    /**
+     * Returns Paid only when the provider confirms that this payment settles the given invoice in full.
+     */
+    public function getPaymentStatus(Invoice $invoice, string $sessionId): PaymentStatus;
 
     public function cancelPayment(string $sessionId): bool;
 }

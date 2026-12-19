@@ -22,7 +22,7 @@ final class StubStripeGateway implements PaymentGatewayInterface
         return 'stub_secret_' . $invoice->getId();
     }
 
-    public function getPaymentStatus(string $sessionId): PaymentStatus
+    public function getPaymentStatus(Invoice $invoice, string $sessionId): PaymentStatus
     {
         return PaymentStatus::Unpaid;
     }
