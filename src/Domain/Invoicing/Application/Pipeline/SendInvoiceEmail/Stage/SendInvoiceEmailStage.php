@@ -6,6 +6,7 @@ namespace App\Domain\Invoicing\Application\Pipeline\SendInvoiceEmail\Stage;
 
 use App\Domain\Integration\Application\IntegrationStatusService;
 use App\Domain\Invoicing\Application\Pipeline\SendInvoiceEmail\SendInvoiceEmailCommand;
+use App\Domain\Invoicing\Entity\InvoiceRuleViolation;
 use App\Domain\Invoicing\Infrastructure\DoctrineInvoicePdfRecordRepository;
 use App\Infrastructure\Pipeline\PipelineHandlerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
@@ -31,6 +32,9 @@ final readonly class SendInvoiceEmailStage implements PipelineHandlerInterface
         assert($payload instanceof SendInvoiceEmailCommand);
 
         $invoice = $payload->invoice;
+        if ($invoice->isDraft()) {
+            throw InvoiceRuleViolation::single('invoice.error.send_draft');
+        }
 
         $record = $payload->pdfId !== null ? $this->pdfRecords->find($payload->pdfId) : null;
         if ($record === null) {
@@ -52,11 +56,11 @@ final readonly class SendInvoiceEmailStage implements PipelineHandlerInterface
         ]);
         $email = new Email()
             ->to((string) $invoice->getCustomer()->getEmail())
-            ->subject('Invoice ' . $invoice->getNumber())
+            ->subject('Invoice ' . $invoice->getDisplayNumber())
             ->html($html);
 
         if ($record !== null && is_file($record->getFilePath())) {
-            $attachmentName = str_replace(['/', '\\'], '-', $invoice->getNumber()) . '.pdf';
+            $attachmentName = str_replace(['/', '\\'], '-', $invoice->getDisplayNumber()) . '.pdf';
             $email->attach(
                 (string) file_get_contents($record->getFilePath()),
                 $attachmentName,

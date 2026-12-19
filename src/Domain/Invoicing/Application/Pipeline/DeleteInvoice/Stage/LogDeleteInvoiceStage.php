@@ -16,7 +16,7 @@ final readonly class LogDeleteInvoiceStage extends AbstractLogStage
         assert($payload instanceof DeleteInvoiceCommand);
 
         $this->logUserAction(
-            "Invoice deleted: #{$payload->invoice->getNumber()}",
+            "Invoice deleted: #{$payload->invoice->getDisplayNumber()}",
             'invoices',
             ['id' => $payload->invoice->getId(), 'number' => $payload->invoice->getNumber(), 'customer' => $payload->invoice->getCustomer()->getName()],
         );

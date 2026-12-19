@@ -23,9 +23,9 @@ final readonly class DispatchInvoiceSentNotificationStage implements PipelineHan
 
         $this->dispatcher->dispatch(
             eventName: 'invoice.sent',
-            emailSubject: sprintf('Invoice %s sent to %s', $invoice->getNumber(), $customer->getName()),
+            emailSubject: sprintf('Invoice %s sent to %s', $invoice->getDisplayNumber(), $customer->getName()),
             emailTemplate: 'notifications/invoice_sent.html.twig',
-            smsText: sprintf('Invoice %s has been sent to %s.', $invoice->getNumber(), $customer->getName()),
+            smsText: sprintf('Invoice %s has been sent to %s.', $invoice->getDisplayNumber(), $customer->getName()),
             templateContext: ['invoice' => $invoice, 'customer' => $customer],
         );
 

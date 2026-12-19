@@ -8,7 +8,6 @@ use App\Domain\Integration\Application\IntegrationStatusService;
 use App\Domain\Invoicing\Application\Pipeline\MarkInvoicePaid\MarkInvoicePaidCommand;
 use App\Domain\Invoicing\Application\Pipeline\PrepareInvoicePayment\PrepareInvoicePaymentCommand;
 use App\Domain\Invoicing\Entity\Invoice;
-use App\Domain\Invoicing\Entity\InvoiceStatus;
 use App\Domain\Invoicing\Entity\PaymentStatus;
 use App\Domain\Invoicing\Port\PaymentGatewayInterface;
 use App\Domain\Invoicing\Repository\InvoiceRepositoryInterface;
@@ -47,7 +46,7 @@ final class InvoicePaymentController extends AbstractController
         return $this->render('views/payment/show.html.twig', [
             'invoice'        => $invoice,
             'paymentConfig'  => $stripeEnabled ? $this->gateway->getClientConfig() : null,
-            'alreadyPaid'    => $invoice->getStatus() === InvoiceStatus::Paid,
+            'alreadyPaid'    => !$invoice->acceptsPayments(),
             'stripeEnabled'  => $stripeEnabled,
         ]);
     }
@@ -57,7 +56,7 @@ final class InvoicePaymentController extends AbstractController
     {
         $invoice = $this->findByToken($token);
 
-        if ($invoice->getStatus() === InvoiceStatus::Paid) {
+        if (!$invoice->acceptsPayments()) {
             return $this->json(['error' => 'Invoice already paid.'], Response::HTTP_GONE);
         }
 

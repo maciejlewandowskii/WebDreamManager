@@ -30,10 +30,11 @@ final readonly class StripeGateway implements PaymentGatewayInterface
     public function createEmbeddedCheckout(Invoice $invoice, string $returnUrl): string
     {
         /** @var string[] $metadata */
-        $metadata = ['invoice_id' => $invoice->getId(), 'invoice_number' => $invoice->getNumber()];
+        $metadata = ['invoice_id' => $invoice->getId(), 'invoice_number' => $invoice->getDisplayNumber()];
+        $amountDue = $invoice->getAmountDue();
 
         $intent = $this->stripe->paymentIntents->create([
-            'amount'                    => (int) round($invoice->getGrossTotal() * 100),
+            'amount'                    => $amountDue->minorUnits(),
             'currency'                  => strtolower($invoice->getCurrency()),
             'automatic_payment_methods' => ['enabled' => true],
             'metadata'                  => $metadata,
@@ -43,10 +44,10 @@ final readonly class StripeGateway implements PaymentGatewayInterface
 
         $this->logger->externalService(
             LogLevel::Info,
-            'Stripe payment intent created for invoice #' . $invoice->getNumber(),
+            'Stripe payment intent created for invoice #' . $invoice->getDisplayNumber(),
             'stripe',
             'integration',
-            ['invoice_id' => $invoice->getId(), 'amount' => $invoice->getGrossTotal(), 'currency' => $invoice->getCurrency()],
+            ['invoice_id' => $invoice->getId(), 'amount' => $amountDue->toDecimal(), 'currency' => $invoice->getCurrency()],
         );
 
         return (string) $intent->client_secret;

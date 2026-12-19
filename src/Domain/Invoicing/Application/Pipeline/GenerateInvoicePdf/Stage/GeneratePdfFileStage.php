@@ -6,8 +6,10 @@ namespace App\Domain\Invoicing\Application\Pipeline\GenerateInvoicePdf\Stage;
 
 use App\Domain\Invoicing\Application\Pipeline\GenerateInvoicePdf\GenerateInvoicePdfCommand;
 use App\Domain\Invoicing\Entity\InvoicePdfRecord;
+use App\Domain\Invoicing\Entity\InvoiceRuleViolation;
 use App\Infrastructure\Pdf\DocumentPdfGenerator;
 use App\Infrastructure\Pipeline\PipelineHandlerInterface;
+use DateTimeImmutable;
 use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 
 #[AutoconfigureTag('app.invoice.generate_pdf', attributes: ['priority' => 200])]
@@ -19,11 +21,16 @@ final class GeneratePdfFileStage implements PipelineHandlerInterface
     {
         assert($payload instanceof GenerateInvoicePdfCommand);
 
-        $invoice   = $payload->invoice;
-        $colorMode = $invoice->getCustomer()->getPdfColorMode()->value;
-        $generated = $this->pdfGenerator->generateForInvoice($invoice, $colorMode);
+        $invoice = $payload->invoice;
+        if ($payload->duplicate && !$invoice->isIssued()) {
+            throw InvoiceRuleViolation::single('invoice.error.duplicate_draft');
+        }
 
-        $payload->result = new InvoicePdfRecord($invoice, $colorMode, $generated->filePath, $generated->fileName);
+        $colorMode     = $invoice->getCustomer()->getPdfColorMode()->value;
+        $duplicateDate = $payload->duplicate ? new DateTimeImmutable('today') : null;
+        $generated     = $this->pdfGenerator->generateForInvoice($invoice, $colorMode, $duplicateDate);
+
+        $payload->result = new InvoicePdfRecord($invoice, $colorMode, $generated->filePath, $generated->fileName, $duplicateDate);
 
         return $payload;
     }

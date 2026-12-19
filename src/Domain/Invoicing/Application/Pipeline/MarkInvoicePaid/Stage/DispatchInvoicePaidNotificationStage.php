@@ -23,9 +23,9 @@ final readonly class DispatchInvoicePaidNotificationStage implements PipelineHan
 
         $this->dispatcher->dispatch(
             eventName: 'invoice.paid',
-            emailSubject: sprintf('Invoice %s has been paid', $invoice->getNumber()),
+            emailSubject: sprintf('Invoice %s has been paid', $invoice->getDisplayNumber()),
             emailTemplate: 'notifications/invoice_paid.html.twig',
-            smsText: sprintf('Invoice %s from %s has been paid.', $invoice->getNumber(), $customer->getName()),
+            smsText: sprintf('Invoice %s from %s has been paid.', $invoice->getDisplayNumber(), $customer->getName()),
             templateContext: ['invoice' => $invoice, 'customer' => $customer],
         );
 

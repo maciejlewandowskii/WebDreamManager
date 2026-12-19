@@ -12,7 +12,10 @@ final class GenerateInvoicePdfCommand implements PipelineCommandInterface
 {
     public ?InvoicePdfRecord $result = null;
 
-    public function __construct(public readonly Invoice $invoice) {}
+    public function __construct(
+        public readonly Invoice $invoice,
+        public readonly bool $duplicate = false,
+    ) {}
 
     public function getEntityToSave(): object
     {

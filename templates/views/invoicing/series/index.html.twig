@@ -1,0 +1,50 @@
+{% extends 'layout.html.twig' %}
+
+{% block title %}{{ 'invoice.series.title'|trans({}, 'invoice') }} — WebDream Manager{% endblock %}
+
+{% block content %}
+    {% set breadcrumbs = [{label: 'invoice.title.index'|trans({}, 'invoice'), url: path('app_invoice_index')}, {label: 'invoice.series.title'|trans({}, 'invoice')}] %}
+    {% set actions %}
+        <twig:Button variant="primary" href="{{ path('app_invoice_series_new') }}">
+            {{ ux_icon('tabler:plus', {class: 'w-4 h-4'}) }}
+            {{ 'invoice.series.new'|trans({}, 'invoice') }}
+        </twig:Button>
+    {% endset %}
+    <twig:layout:PageHeader title="{{ 'invoice.series.title'|trans({}, 'invoice') }}" :breadcrumbs="breadcrumbs" :actions="actions"/>
+
+    <table class="data-table">
+        <thead>
+        <tr>
+            <th>{{ 'invoice.series.name'|trans({}, 'invoice') }}</th>
+            <th>{{ 'invoice.series.pattern'|trans({}, 'invoice') }}</th>
+            <th>{{ 'invoice.series.reset'|trans({}, 'invoice') }}</th>
+            <th>{{ 'invoice.series.kind'|trans({}, 'invoice') }}</th>
+            <th>{{ 'invoice.series.example'|trans({}, 'invoice') }}</th>
+            <th></th>
+        </tr>
+        </thead>
+        <tbody>
+        {% for item in series %}
+            <tr class="{{ item.active ? '' : '[opacity:0.5]' }}">
+                <td class="font-medium">
+                    {{ item.name }}
+                    {% if item.default %}<span class="badge badge-primary">{{ 'invoice.series.is_default'|trans({}, 'invoice') }}</span>{% endif %}
+                </td>
+                <td class="[font-family:var(--font-mono)] text-[0.8125rem]">{{ item.pattern }}</td>
+                <td>{{ item.reset.labelKey|trans({}, 'invoice') }}</td>
+                <td>{{ item.kind ? item.kind.labelKey|trans({}, 'invoice') : 'invoice.series.kind_any'|trans({}, 'invoice') }}</td>
+                <td class="[font-family:var(--font-mono)] text-[0.8125rem]">{{ item.format(1, date()) }}</td>
+                <td class="text-right">
+                    <a href="{{ path('app_invoice_series_edit', {id: item.id}) }}" class="btn btn-ghost btn-sm">
+                        {{ ux_icon('tabler:pencil', {class: 'w-4 h-4'}) }}
+                    </a>
+                </td>
+            </tr>
+        {% else %}
+            <tr>
+                <td colspan="6" class="text-center [padding:3rem] [color:var(--color-on-surface-variant)]">{{ 'invoice.series.empty'|trans({}, 'invoice') }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}

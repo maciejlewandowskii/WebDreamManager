@@ -16,7 +16,7 @@ final readonly class LogMarkInvoicePaidStage extends AbstractLogStage
         assert($payload instanceof MarkInvoicePaidCommand);
 
         $this->logSystem(
-            "Invoice marked as paid: #{$payload->invoice->getNumber()}",
+            "Invoice marked as paid: #{$payload->invoice->getDisplayNumber()}",
             'invoices',
             ['invoice_id' => $payload->invoice->getId(), 'number' => $payload->invoice->getNumber(), 'total' => $payload->invoice->getGrossTotal(), 'currency' => $payload->invoice->getCurrency()],
         );
