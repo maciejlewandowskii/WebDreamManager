@@ -27,7 +27,12 @@
         {% endif %}
         {% if recurringInvoice.canEnd %}
             <form method="post" action="{{ path('app_recurring_invoice_change_status', {id: recurringInvoice.id, action: 'end'}) }}" class="inline"
-                  onsubmit="return confirm('{{ 'recurring_invoice.confirm.end'|trans|e('js') }}')">
+                  data-controller="delete-confirm"
+                  data-action="submit->delete-confirm#submit"
+                  data-delete-confirm-mode-value="navigate"
+                  data-delete-confirm-title-value="{{ 'recurring_invoice.action.end'|trans }}"
+                  data-delete-confirm-message-value="{{ 'recurring_invoice.confirm.end'|trans }}"
+                  data-delete-confirm-confirm-label-value="{{ 'recurring_invoice.action.end'|trans }}">
                 <input type="hidden" name="_token" value="{{ statusToken }}">
                 <twig:Button variant="secondary" size="sm" type="submit">
                     {{ ux_icon('tabler:player-stop', {class: 'w-4 h-4'}) }}
@@ -40,7 +45,12 @@
             {{ 'recurring_invoice.action.edit'|trans }}
         </twig:Button>
         <form method="post" action="{{ path('app_recurring_invoice_delete', {id: recurringInvoice.id}) }}" class="inline"
-              onsubmit="return confirm('{{ 'recurring_invoice.confirm.delete'|trans|e('js') }}')">
+              data-controller="delete-confirm"
+              data-action="submit->delete-confirm#submit"
+              data-delete-confirm-mode-value="navigate"
+              data-delete-confirm-title-value="{{ 'recurring_invoice.action.delete'|trans }}"
+              data-delete-confirm-message-value="{{ 'recurring_invoice.confirm.delete'|trans }}"
+              data-delete-confirm-confirm-label-value="{{ 'recurring_invoice.action.delete'|trans }}">
             <input type="hidden" name="_token" value="{{ csrf_token('delete_recurring_invoice_' ~ recurringInvoice.id) }}">
             <twig:Button variant="ghost" size="sm" type="submit" class="[color:var(--color-error)]"
                          title="{{ 'recurring_invoice.action.delete'|trans }}">
@@ -79,7 +89,7 @@
                                 <td>{{ item.description }}</td>
                                 <twig:TableCell mono="true" small="true" class="text-right">{{ item.quantity }} {{ item.unit }}</twig:TableCell>
                                 <twig:TableCell mono="true" small="true" class="text-right">{{ item.unitPrice|number_format(2, '.', ' ') }}</twig:TableCell>
-                                <twig:TableCell mono="true" small="true" muted="true" class="text-right">{{ item.taxRate }}%</twig:TableCell>
+                                <twig:TableCell mono="true" small="true" muted="true" class="text-right">{{ ('invoice.vat_rate.' ~ item.taxRate)|trans({}, 'invoice') }}</twig:TableCell>
                                 <twig:TableCell mono="true" small="true" class="text-right">{{ (item.quantity * item.unitPrice)|number_format(2, '.', ' ') }}</twig:TableCell>
                             </tr>
                         {% endfor %}
@@ -87,15 +97,15 @@
                     <div class="editor-totals [max-width:320px] [margin:1rem_1rem_1rem_auto]">
                         <div class="editor-totals-row">
                             <span>{{ 'recurring_invoice.total.net'|trans }}</span>
-                            <span class="[font-family:var(--font-mono)]">{{ recurringInvoice.netTotal|number_format(2, '.', ' ') }} {{ recurringInvoice.currency }}</span>
+                            <span class="[font-family:var(--font-mono)]">{{ recurringInvoice.vatBreakdown.netTotal.toDecimal|number_format(2, '.', ' ') }} {{ recurringInvoice.currency }}</span>
                         </div>
                         <div class="editor-totals-row">
                             <span>{{ 'recurring_invoice.total.tax'|trans }}</span>
-                            <span class="[font-family:var(--font-mono)]">{{ recurringInvoice.taxTotal|number_format(2, '.', ' ') }} {{ recurringInvoice.currency }}</span>
+                            <span class="[font-family:var(--font-mono)]">{{ recurringInvoice.vatBreakdown.vatTotal.toDecimal|number_format(2, '.', ' ') }} {{ recurringInvoice.currency }}</span>
                         </div>
                         <div class="editor-totals-row gross">
                             <span>{{ 'recurring_invoice.total.gross'|trans }}</span>
-                            <span class="[font-family:var(--font-mono)]">{{ recurringInvoice.grossTotal|number_format(2, '.', ' ') }} {{ recurringInvoice.currency }}</span>
+                            <span class="[font-family:var(--font-mono)]">{{ recurringInvoice.vatBreakdown.grossTotal.toDecimal|number_format(2, '.', ' ') }} {{ recurringInvoice.currency }}</span>
                         </div>
                     </div>
                 </twig:Card>
@@ -121,7 +131,7 @@
                                     {% if run.invoice %}
                                         <a href="{{ path('app_invoice_show', {id: run.invoice.id}) }}"
                                            class="[font-family:var(--font-mono)] text-[0.8125rem] font-medium [color:var(--color-on-surface)] [text-decoration:none]">
-                                            {{ run.invoice.number }}
+                                            {{ run.invoice.displayNumber }}
                                         </a>
                                     {% else %}
                                         <span class="text-[0.8125rem] [color:var(--color-on-surface-variant)]">{{ 'recurring_invoice.history.invoice_deleted'|trans }}</span>
@@ -130,6 +140,11 @@
                                 <td>
                                     {% if run.invoice %}
                                         <twig:Badge variant="{{ run.invoice.status.color }}">{{ run.invoice.status.label() }}</twig:Badge>
+                                        {% if run.issueViolations is not empty and run.invoice.draft %}
+                                            <div class="text-xs [color:var(--color-error)]">
+                                                {{ 'recurring_invoice.history.not_issued'|trans }}: {{ run.issueViolations|map(v => v|trans({}, 'invoice'))|join(' ') }}
+                                            </div>
+                                        {% endif %}
                                     {% endif %}
                                 </td>
                                 <td class="text-[0.8125rem] [color:var(--color-on-surface-variant)]">

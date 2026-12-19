@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Domain\Invoicing\Entity;
 
+use App\Domain\Invoicing\ValueObject\InvoiceLine;
+use App\Domain\Invoicing\ValueObject\LineAmounts;
+use App\Domain\Invoicing\ValueObject\VatRate;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Uid\Uuid;
-use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\Entity]
 #[ORM\Table(name: 'invoice_items')]
@@ -23,29 +25,92 @@ class InvoiceItem
     private Invoice $invoice;
 
     #[ORM\Column(type: 'string', length: 500)]
-    #[Assert\NotBlank]
-    private string $description = '';
+    private string $description;
 
-    #[ORM\Column(type: 'decimal', precision: 10, scale: 2)]
-    #[Assert\PositiveOrZero]
-    private string $quantity = '1';
-
-    #[ORM\Column(type: 'decimal', precision: 10, scale: 2)]
-    #[Assert\PositiveOrZero]
-    private string $unitPrice = '0';
-
-    #[ORM\Column(type: 'decimal', precision: 5, scale: 2, options: ['default' => '0'])]
-    private string $taxRate = '0';
+    #[ORM\Column(type: 'decimal', precision: 14, scale: 4)]
+    private string $quantity;
 
     #[ORM\Column(type: 'string', length: 20, options: ['default' => 'unit'])]
-    private string $unit = 'unit';
+    private string $unit;
+
+    #[ORM\Column(type: 'decimal', precision: 14, scale: 2)]
+    private string $unitPrice;
+
+    #[ORM\Column(type: 'decimal', precision: 5, scale: 2, options: ['default' => '0'])]
+    private string $discountPercent;
+
+    #[ORM\Column(type: 'string', length: 10, enumType: VatRate::class, options: ['default' => '23'])]
+    private VatRate $vatRate;
+
+    #[ORM\Column(type: 'string', length: 10, nullable: true, enumType: GtuCode::class)]
+    private ?GtuCode $gtuCode;
+
+    #[ORM\Column(type: 'boolean', options: ['default' => false])]
+    private bool $annex15;
+
+    #[ORM\Column(type: 'string', length: 50, nullable: true)]
+    private ?string $pkwiu;
+
+    #[ORM\Column(type: 'string', length: 50, nullable: true)]
+    private ?string $cnCode;
+
+    #[ORM\Column(type: 'boolean', options: ['default' => false])]
+    private bool $beforeCorrection;
+
+    #[ORM\Column(type: 'decimal', precision: 14, scale: 2, options: ['default' => '0'])]
+    private string $discountAmount = '0.00';
+
+    #[ORM\Column(type: 'decimal', precision: 14, scale: 2, options: ['default' => '0'])]
+    private string $netAmount = '0.00';
+
+    #[ORM\Column(type: 'decimal', precision: 14, scale: 2, options: ['default' => '0'])]
+    private string $vatAmount = '0.00';
+
+    #[ORM\Column(type: 'decimal', precision: 14, scale: 2, options: ['default' => '0'])]
+    private string $grossAmount = '0.00';
 
     #[ORM\Column(type: 'integer', options: ['default' => 0])]
-    private int $sortOrder = 0;
+    private int $sortOrder;
 
-    public function __construct(Invoice $invoice)
+    public function __construct(Invoice $invoice, InvoiceLine $line, int $sortOrder, bool $beforeCorrection = false)
     {
-        $this->invoice = $invoice;
+        $this->invoice          = $invoice;
+        $this->description      = $line->description;
+        $this->quantity         = $line->quantity;
+        $this->unit             = $line->unit;
+        $this->unitPrice        = $line->unitPrice;
+        $this->discountPercent  = $line->discountPercent;
+        $this->vatRate          = $line->vatRate;
+        $this->gtuCode          = $line->gtuCode;
+        $this->annex15          = $line->annex15;
+        $this->pkwiu            = $line->pkwiu;
+        $this->cnCode           = $line->cnCode;
+        $this->sortOrder        = $sortOrder;
+        $this->beforeCorrection = $beforeCorrection;
+    }
+
+    public function applyAmounts(LineAmounts $amounts): void
+    {
+        $this->discountAmount = $amounts->discount->toDecimal();
+        $this->netAmount      = $amounts->net->toDecimal();
+        $this->vatAmount      = $amounts->vat->toDecimal();
+        $this->grossAmount    = $amounts->gross->toDecimal();
+    }
+
+    public function toLine(): InvoiceLine
+    {
+        return new InvoiceLine(
+            $this->description,
+            $this->quantity,
+            $this->unit,
+            $this->unitPrice,
+            $this->vatRate,
+            $this->discountPercent,
+            $this->gtuCode,
+            $this->annex15,
+            $this->pkwiu,
+            $this->cnCode,
+        );
     }
 
     public function getId(): string
@@ -65,6 +130,7 @@ class InvoiceItem
 
     public function setDescription(string $description): void
     {
+        $this->invoice->assertDraft();
         $this->description = $description;
     }
 
@@ -73,9 +139,9 @@ class InvoiceItem
         return $this->quantity;
     }
 
-    public function setQuantity(string $quantity): void
+    public function getUnit(): string
     {
-        $this->quantity = $quantity;
+        return $this->unit;
     }
 
     public function getUnitPrice(): string
@@ -83,53 +149,68 @@ class InvoiceItem
         return $this->unitPrice;
     }
 
-    public function setUnitPrice(string $unitPrice): void
+    public function getDiscountPercent(): string
     {
-        $this->unitPrice = $unitPrice;
+        return $this->discountPercent;
     }
 
-    public function getTaxRate(): string
+    public function hasDiscount(): bool
     {
-        return $this->taxRate;
+        return (float) $this->discountPercent !== 0.0;
     }
 
-    public function setTaxRate(string $taxRate): void
+    public function getVatRate(): VatRate
     {
-        $this->taxRate = $taxRate;
+        return $this->vatRate;
     }
 
-    public function getUnit(): string
+    public function getGtuCode(): ?GtuCode
     {
-        return $this->unit;
+        return $this->gtuCode;
     }
 
-    public function setUnit(string $unit): void
+    public function isAnnex15(): bool
     {
-        $this->unit = $unit;
+        return $this->annex15;
+    }
+
+    public function getPkwiu(): ?string
+    {
+        return $this->pkwiu;
+    }
+
+    public function getCnCode(): ?string
+    {
+        return $this->cnCode;
+    }
+
+    public function isBeforeCorrection(): bool
+    {
+        return $this->beforeCorrection;
+    }
+
+    public function getDiscountAmount(): string
+    {
+        return $this->discountAmount;
+    }
+
+    public function getNetAmount(): string
+    {
+        return $this->netAmount;
+    }
+
+    public function getVatAmount(): string
+    {
+        return $this->vatAmount;
+    }
+
+    public function getGrossAmount(): string
+    {
+        return $this->grossAmount;
     }
 
     public function getSortOrder(): int
     {
         return $this->sortOrder;
-    }
-
-    public function setSortOrder(int $sortOrder): void
-    {
-        $this->sortOrder = $sortOrder;
-    }
-
-    public function getNetTotal(): float
-    {
-        return (float) $this->quantity * (float) $this->unitPrice;
-    }
-
-    public function getTaxAmount(): float
-    {
-        return $this->getNetTotal() * ((float) $this->taxRate / 100);
-    }
-
-    public function getGrossTotal(): float
-    {
-        return $this->getNetTotal() + $this->getTaxAmount();
     }
 }

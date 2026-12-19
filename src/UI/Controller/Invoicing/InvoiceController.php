@@ -4,7 +4,15 @@ declare(strict_types=1);
 
 namespace App\UI\Controller\Invoicing;
 
+use App\Domain\Invoicing\Application\Data\InvoiceFormData;
+use App\Domain\Invoicing\Application\Pipeline\CancelInvoice\CancelInvoiceCommand;
+use App\Domain\Invoicing\Application\Pipeline\CreateCorrection\CreateCorrectionCommand;
+use App\Domain\Invoicing\Application\Pipeline\CreateInvoice\CreateInvoiceCommand;
 use App\Domain\Invoicing\Application\Pipeline\CreateInvoiceFromTimeTracking\CreateInvoiceFromTimeTrackingCommand;
+use App\Domain\Invoicing\Application\Pipeline\RegisterInvoicePayment\RegisterInvoicePaymentCommand;
+use App\Domain\Invoicing\Entity\InvoiceKind;
+use App\Domain\Invoicing\Entity\InvoiceRuleViolation;
+use App\Domain\Invoicing\Repository\InvoiceRepositoryInterface;
 use App\Domain\Invoicing\Application\Pipeline\DeleteInvoice\DeleteInvoiceCommand;
 use App\Domain\Invoicing\Application\Pipeline\GenerateInvoicePdf\GenerateInvoicePdfCommand;
 use App\Domain\Invoicing\Application\Pipeline\SendInvoiceEmail\SendInvoiceEmailCommand;
@@ -23,6 +31,8 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
+use Symfony\Contracts\Translation\TranslatorInterface;
+use DateTimeImmutable;
 
 #[IsGranted('ROLE_USER')]
 #[Route('/invoices', name: 'app_invoice_')]
@@ -33,6 +43,10 @@ final class InvoiceController extends AppController
      * @param iterable<PipelineHandlerInterface> $sendEmailHandlers
      * @param iterable<PipelineHandlerInterface> $fromTimeTrackingHandlers
      * @param iterable<PipelineHandlerInterface> $deleteHandlers
+     * @param iterable<PipelineHandlerInterface> $cancelHandlers
+     * @param iterable<PipelineHandlerInterface> $correctionHandlers
+     * @param iterable<PipelineHandlerInterface> $registerPaymentHandlers
+     * @param iterable<PipelineHandlerInterface> $createHandlers
      */
     public function __construct(
         private readonly DoctrineInvoicePdfRecordRepository $pdfRecords,
@@ -43,6 +57,12 @@ final class InvoiceController extends AppController
         #[AutowireIterator('app.invoice.send_email')] private readonly iterable $sendEmailHandlers,
         #[AutowireIterator('app.invoice.from_time_tracking')] private readonly iterable $fromTimeTrackingHandlers,
         #[AutowireIterator('app.invoice.delete')] private readonly iterable $deleteHandlers,
+        #[AutowireIterator('app.invoice.cancel')] private readonly iterable $cancelHandlers,
+        #[AutowireIterator('app.invoice.create_correction')] private readonly iterable $correctionHandlers,
+        #[AutowireIterator('app.invoice.register_payment')] private readonly iterable $registerPaymentHandlers,
+        #[AutowireIterator('app.invoice.create')] private readonly iterable $createHandlers,
+        private readonly InvoiceRepositoryInterface $invoices,
+        private readonly TranslatorInterface $translator,
     ) {
     }
 
@@ -53,9 +73,11 @@ final class InvoiceController extends AppController
     }
 
     #[Route('/new', name: 'new')]
-    public function new(): Response
+    public function new(Request $request): Response
     {
-        return $this->render('views/invoicing/invoice/new.html.twig');
+        $kind = InvoiceKind::tryFrom($request->query->getString('kind')) ?? InvoiceKind::Vat;
+
+        return $this->render('views/invoicing/invoice/new.html.twig', ['kind' => $kind]);
     }
 
     #[Route('/from-time-tracking', name: 'from_time_tracking', methods: ['GET'], condition: "request.headers.get('Turbo-Frame')")]
@@ -85,7 +107,7 @@ final class InvoiceController extends AppController
         $selectedProject = $projectId !== '' ? $this->projectRepository->findById($projectId) : null;
 
         if ($selectedProject === null) {
-            $this->addFlash('error', 'Project not found.');
+            $this->addFlash('error', $this->translator->trans('invoice.flash.project_not_found', [], 'invoice'));
             return $this->redirectToReferer($request, 'app_invoice_from_time_tracking');
         }
 
@@ -94,7 +116,7 @@ final class InvoiceController extends AppController
         $command   = new CreateInvoiceFromTimeTrackingCommand($selectedProject, $recordIds);
         new PipelineProcessor($this->fromTimeTrackingHandlers)->run($command);
 
-        $this->addFlash('success', sprintf('Invoice created from %d time record(s).', count($recordIds)));
+        $this->addFlash('success', $this->translator->trans('invoice.flash.from_time_tracking', ['%count%' => count($recordIds)], 'invoice'));
 
         assert($command->result !== null);
         return $this->redirectToRoute('app_invoice_show', ['id' => $command->result->getId()]);
@@ -124,7 +146,10 @@ final class InvoiceController extends AppController
                 || $currentEntity->getIssuedAt()->format('Y-m-d') !== $previousEntity->getIssuedAt()->format('Y-m-d')
                 || $currentEntity->getDueAt()->format('Y-m-d') !== $previousEntity->getDueAt()->format('Y-m-d')
                 || $currentEntity->getCurrency() !== $previousEntity->getCurrency()
-                || $currentEntity->getDefaultTaxRate() !== $previousEntity->getDefaultTaxRate()
+                || $currentEntity->getDefaultVatRate() !== $previousEntity->getDefaultVatRate()
+                || $currentEntity->getStatus() !== $previousEntity->getStatus()
+                || $currentEntity->getGrossTotal() !== $previousEntity->getGrossTotal()
+                || $currentEntity->getPaidAmount() !== $previousEntity->getPaidAmount()
                 || $currentEntity->getBankAccount() !== $previousEntity->getBankAccount()
                 || $currentEntity->getPaymentTerms() !== $previousEntity->getPaymentTerms()
                 || $currentEntity->getNotes() !== $previousEntity->getNotes()
@@ -136,9 +161,10 @@ final class InvoiceController extends AppController
         }
 
         return $this->render('views/invoicing/invoice/show.html.twig', [
-            'invoice'   => $invoice,
-            'pdfs'      => $this->pdfRecords->findByInvoice($invoice),
-            'revisions' => $revisions,
+            'invoice'     => $invoice,
+            'pdfs'        => $this->pdfRecords->findByInvoice($invoice),
+            'revisions'   => $revisions,
+            'corrections' => $this->invoices->findCorrectionsOf($invoice),
         ]);
     }
 
@@ -199,9 +225,12 @@ final class InvoiceController extends AppController
             throw $this->createAccessDeniedException();
         }
 
-        new PipelineProcessor($this->generatePdfHandlers)->run(new GenerateInvoicePdfCommand($invoice));
+        $duplicate = $request->request->getBoolean('duplicate');
+        if (!$this->runGuarded($this->generatePdfHandlers, new GenerateInvoicePdfCommand($invoice, $duplicate))) {
+            return $this->redirectToRoute('app_invoice_show', ['id' => $invoice->getId()]);
+        }
 
-        $this->addFlash('success', 'PDF generated successfully.');
+        $this->addFlash('success', $this->translator->trans($duplicate ? 'invoice.flash.duplicate_generated' : 'invoice.flash.pdf_generated', [], 'invoice'));
 
         return $this->redirectToRoute('app_invoice_show', ['id' => $invoice->getId()]);
     }
@@ -234,16 +263,85 @@ final class InvoiceController extends AppController
 
         $customerEmail = $invoice->getCustomer()->getEmail();
         if ($customerEmail === null) {
-            $this->addFlash('error', 'Customer has no email address.');
+            $this->addFlash('error', $this->translator->trans('invoice.flash.no_email', [], 'invoice'));
             return $this->redirectToRoute('app_invoice_show', ['id' => $invoice->getId()]);
         }
 
         $pdfId = (string) $request->request->get('pdf_id');
-        new PipelineProcessor($this->sendEmailHandlers)->run(
-            new SendInvoiceEmailCommand($invoice, $pdfId !== '' ? $pdfId : null)
-        );
+        if (!$this->runGuarded($this->sendEmailHandlers, new SendInvoiceEmailCommand($invoice, $pdfId !== '' ? $pdfId : null))) {
+            return $this->redirectToRoute('app_invoice_show', ['id' => $invoice->getId()]);
+        }
 
-        $this->addFlash('success', 'Invoice sent to ' . $customerEmail . '.');
+        $this->addFlash('success', $this->translator->trans('invoice.flash.sent', ['%email%' => $customerEmail], 'invoice'));
+
+        return $this->redirectToRoute('app_invoice_show', ['id' => $invoice->getId()]);
+    }
+
+    #[Route('/{id}/cancel', name: 'cancel', methods: ['POST'], requirements: ['id' => '[0-9a-f-]{36}'])]
+    public function cancel(Invoice $invoice, Request $request): Response
+    {
+        $this->assertCsrf('cancel_invoice_' . $invoice->getId(), $request);
+
+        if ($this->runGuarded($this->cancelHandlers, new CancelInvoiceCommand($invoice))) {
+            $this->addFlash('success', $this->translator->trans('invoice.flash.cancelled', [], 'invoice'));
+        }
+
+        return $this->redirectToRoute('app_invoice_show', ['id' => $invoice->getId()]);
+    }
+
+    #[Route('/{id}/correction', name: 'correction', methods: ['POST'], requirements: ['id' => '[0-9a-f-]{36}'])]
+    public function correction(Invoice $invoice, Request $request): Response
+    {
+        $this->assertCsrf('correct_invoice_' . $invoice->getId(), $request);
+
+        $command = new CreateCorrectionCommand($invoice);
+        if (!$this->runGuarded($this->correctionHandlers, $command) || $command->result === null) {
+            return $this->redirectToRoute('app_invoice_show', ['id' => $invoice->getId()]);
+        }
+
+        $this->addFlash('success', $this->translator->trans('invoice.flash.correction_created', [], 'invoice'));
+
+        return $this->redirectToRoute('app_invoice_show', ['id' => $command->result->getId()]);
+    }
+
+    #[Route('/{id}/convert', name: 'convert', methods: ['POST'], requirements: ['id' => '[0-9a-f-]{36}'])]
+    public function convert(Invoice $invoice, Request $request): Response
+    {
+        $this->assertCsrf('convert_invoice_' . $invoice->getId(), $request);
+
+        $target = InvoiceKind::tryFrom($request->request->getString('kind')) ?? InvoiceKind::Vat;
+        $data   = InvoiceFormData::fromInvoice($invoice);
+        $today  = new DateTimeImmutable('today');
+
+        $data->kind              = $target->value;
+        $data->numberingSeriesId = '';
+        $data->issuedAt          = $today->format('Y-m-d');
+        $data->dueAt             = $today->modify(sprintf('+%d days', $invoice->getPaymentDays()))->format('Y-m-d');
+        $data->advanceAmount     = '';
+        $data->advanceInvoiceIds = $target === InvoiceKind::Final && $invoice->getKind() === InvoiceKind::Advance ? [$invoice->getId()] : [];
+
+        $command = new CreateInvoiceCommand($data);
+        if (!$this->runGuarded($this->createHandlers, $command) || $command->result === null) {
+            return $this->redirectToRoute('app_invoice_show', ['id' => $invoice->getId()]);
+        }
+
+        $this->addFlash('success', $this->translator->trans('invoice.flash.converted', [], 'invoice'));
+
+        return $this->redirectToRoute('app_invoice_show', ['id' => $command->result->getId()]);
+    }
+
+    #[Route('/{id}/payment', name: 'register_payment', methods: ['POST'], requirements: ['id' => '[0-9a-f-]{36}'])]
+    public function registerPayment(Invoice $invoice, Request $request): Response
+    {
+        $this->assertCsrf('payment_invoice_' . $invoice->getId(), $request);
+
+        $paidAt = DateTimeImmutable::createFromFormat('!Y-m-d', $request->request->getString('paid_at'));
+        $amount = str_replace([' ', ','], ['', '.'], $request->request->getString('amount'));
+        $command = new RegisterInvoicePaymentCommand($invoice, $amount, $paidAt !== false ? $paidAt : new DateTimeImmutable('today'));
+
+        if ($this->runGuarded($this->registerPaymentHandlers, $command)) {
+            $this->addFlash('success', $this->translator->trans('invoice.flash.payment_registered', [], 'invoice'));
+        }
 
         return $this->redirectToRoute('app_invoice_show', ['id' => $invoice->getId()]);
     }
@@ -252,10 +350,35 @@ final class InvoiceController extends AppController
     public function delete(Invoice $invoice, Request $request): Response
     {
         if ($this->isCsrfTokenValid('delete_invoice_' . $invoice->getId(), (string) $request->request->get('_token'))) {
-            new PipelineProcessor($this->deleteHandlers)->run(new DeleteInvoiceCommand($invoice));
-            $this->addFlash('success', 'Invoice deleted successfully.');
+            if (!$this->runGuarded($this->deleteHandlers, new DeleteInvoiceCommand($invoice))) {
+                return $this->redirectToRoute('app_invoice_show', ['id' => $invoice->getId()]);
+            }
+            $this->addFlash('success', $this->translator->trans('invoice.flash.deleted', [], 'invoice'));
         }
 
-        return $this->redirectToReferer($request, 'app_invoice_index');
+        return $this->redirectToRoute('app_invoice_index');
+    }
+
+    /** @param iterable<PipelineHandlerInterface> $handlers */
+    private function runGuarded(iterable $handlers, object $command): bool
+    {
+        try {
+            new PipelineProcessor($handlers)->run($command);
+        } catch (InvoiceRuleViolation $violation) {
+            foreach ($violation->keys() as $key) {
+                $this->addFlash('error', $this->translator->trans($key, [], 'invoice'));
+            }
+
+            return false;
+        }
+
+        return true;
+    }
+
+    private function assertCsrf(string $id, Request $request): void
+    {
+        if (!$this->isCsrfTokenValid($id, (string) $request->request->get('_token'))) {
+            throw $this->createAccessDeniedException();
+        }
     }
 }

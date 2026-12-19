@@ -58,3 +58,8 @@ public/uploads
 
 docker-compose.override.yaml
 /config/reference.php
+
+###> phpunit/phpunit ###
+/phpunit.xml
+/.phpunit.cache/
+###< phpunit/phpunit ###

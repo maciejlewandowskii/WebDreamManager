@@ -1,0 +1,12 @@
+services:
+    _defaults:
+        autowire: true
+        autoconfigure: true
+        public: true
+
+    App\Tests\Support\InvoicingPipelines: ~
+
+    App\Tests\Support\FixedExchangeRateProvider: ~
+
+    App\Domain\Invoicing\Port\ExchangeRateProviderInterface:
+        alias: App\Tests\Support\FixedExchangeRateProvider

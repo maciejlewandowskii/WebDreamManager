@@ -6,7 +6,9 @@ namespace App\Infrastructure\Pdf;
 
 use App\Domain\Invoicing\Entity\Invoice;
 use App\Domain\Invoicing\Entity\Quote;
+use App\Domain\Invoicing\Port\SellerProfileProviderInterface;
 use App\Domain\System\Repository\SystemSettingRepositoryInterface;
+use DateTimeImmutable;
 use Dompdf\Dompdf;
 use Dompdf\Options;
 use RuntimeException;
@@ -18,19 +20,24 @@ final class DocumentPdfGenerator
     public function __construct(
         private readonly Environment $twig,
         private readonly SystemSettingRepositoryInterface $settings,
+        private readonly SellerProfileProviderInterface $sellerProfile,
         #[Autowire('%kernel.project_dir%/var/project_files')] private readonly string $projectFilesDir,
         #[Autowire('%kernel.project_dir%/var/customer_files')] private readonly string $customerFilesDir,
     ) {}
 
-    public function generateForInvoice(Invoice $invoice, string $colorMode): GeneratedPdf
+    public function generateForInvoice(Invoice $invoice, string $colorMode, ?DateTimeImmutable $duplicateIssuedAt = null): GeneratedPdf
     {
         $html = $this->twig->render('pdf/invoice.html.twig', [
             'invoice'              => $invoice,
+            'seller'               => $invoice->getSeller()->isEmpty() ? $this->sellerProfile->seller() : $invoice->getSeller(),
+            'locales'              => $invoice->getLanguage()->locales(),
+            'duplicateIssuedAt'    => $duplicateIssuedAt,
             'colorMode'            => $colorMode,
             'show_company_address' => $this->settings->get('PDF_SHOW_COMPANY_ADDRESS', '1') !== '0',
         ]);
 
-        $fileName  = sprintf('invoice-%s-%s.pdf', $this->safeNumber($invoice->getNumber()), date('Ymd-His'));
+        $prefix    = $duplicateIssuedAt !== null ? 'invoice-duplicate' : 'invoice';
+        $fileName  = sprintf('%s-%s-%s.pdf', $prefix, $this->safeNumber($invoice->getDisplayNumber()), date('Ymd-His'));
         $directory = $this->resolveInvoiceDirectory($invoice);
         $filePath  = $directory . '/' . $fileName;
 
@@ -43,6 +50,7 @@ final class DocumentPdfGenerator
     {
         $html = $this->twig->render('pdf/quote.html.twig', [
             'quote'                => $quote,
+            'seller'               => $this->sellerProfile->seller(),
             'colorMode'            => $colorMode,
             'show_company_address' => $this->settings->get('PDF_SHOW_COMPANY_ADDRESS', '1') !== '0',
         ]);

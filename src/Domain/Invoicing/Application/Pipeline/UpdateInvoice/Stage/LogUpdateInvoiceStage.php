@@ -16,7 +16,7 @@ final readonly class LogUpdateInvoiceStage extends AbstractLogStage
         assert($payload instanceof UpdateInvoiceCommand);
 
         $this->logUserAction(
-            "Invoice updated: #{$payload->invoice->getNumber()}",
+            "Invoice updated: #{$payload->invoice->getDisplayNumber()}",
             'invoices',
             ['id' => $payload->invoice->getId(), 'number' => $payload->invoice->getNumber(), 'customer' => $payload->invoice->getCustomer()->getName()],
         );

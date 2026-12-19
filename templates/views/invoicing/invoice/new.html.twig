@@ -1,12 +1,12 @@
 {% extends 'layout.html.twig' %}
 
-{% block title %}New Invoice — WebDream Manager{% endblock %}
+{% block title %}{{ 'invoice.title.new'|trans({}, 'invoice') }} — WebDream Manager{% endblock %}
 
 {% block content %}
-    {% set breadcrumbs = [{label: 'Invoices', url: path('app_invoice_index')}, {label: 'New'}] %}
-    <twig:layout:PageHeader title="New Invoice" :breadcrumbs="breadcrumbs"/>
+    {% set breadcrumbs = [{label: 'invoice.title.index'|trans({}, 'invoice'), url: path('app_invoice_index')}, {label: kind.labelKey|trans({}, 'invoice')}] %}
+    <twig:layout:PageHeader title="{{ 'invoice.title.new'|trans({}, 'invoice') }}: {{ kind.labelKey|trans({}, 'invoice') }}" :breadcrumbs="breadcrumbs"/>
 
     <twig:PageContent>
-        {{ component('InvoiceEditor') }}
+        {{ component('InvoiceEditor', {kind: kind.value}) }}
     </twig:PageContent>
 {% endblock %}

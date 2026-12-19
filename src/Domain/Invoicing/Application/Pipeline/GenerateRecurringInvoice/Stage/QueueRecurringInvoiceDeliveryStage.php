@@ -18,7 +18,7 @@ final readonly class QueueRecurringInvoiceDeliveryStage implements PipelineHandl
     {
         assert($payload instanceof GenerateRecurringInvoiceCommand);
 
-        if ($payload->run !== null && $payload->recurringInvoice->shouldDeliverByEmail()) {
+        if ($payload->run !== null && $payload->issueViolations === [] && $payload->recurringInvoice->shouldDeliverByEmail()) {
             $this->deliveryQueue->queue($payload->run->getId());
         }
 

@@ -16,7 +16,7 @@ final readonly class LogPrepareInvoicePaymentStage extends AbstractLogStage
         assert($payload instanceof PrepareInvoicePaymentCommand);
 
         $this->logSystem(
-            "Payment session started for invoice #{$payload->invoice->getNumber()}",
+            "Payment session started for invoice #{$payload->invoice->getDisplayNumber()}",
             'invoices',
             ['invoice_id' => $payload->invoice->getId(), 'number' => $payload->invoice->getNumber(), 'total' => $payload->invoice->getGrossTotal()],
         );

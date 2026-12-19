@@ -17,7 +17,7 @@ final readonly class LogCreateInvoiceStage extends AbstractLogStage
         assert($payload->result !== null);
 
         $this->logUserAction(
-            "Invoice created: #{$payload->result->getNumber()}",
+            "Invoice created: #{$payload->result->getDisplayNumber()}",
             'invoices',
             ['id' => $payload->result->getId(), 'number' => $payload->result->getNumber(), 'customer' => $payload->result->getCustomer()->getName()],
         );

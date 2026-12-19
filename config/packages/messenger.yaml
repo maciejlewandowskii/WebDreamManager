@@ -18,3 +18,10 @@ framework:
             App\Infrastructure\Messenger\IssueTracker\SyncProjectIssuesMessage: async
             App\Infrastructure\Messenger\RecurringInvoice\GenerateRecurringInvoiceMessage: async
             App\Infrastructure\Messenger\RecurringInvoice\DeliverRecurringInvoiceMessage: async
+
+when@test:
+    framework:
+        messenger:
+            transports:
+                async: 'in-memory://'
+                failed: 'in-memory://'

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Domain\Invoicing\Application\Pipeline\SendInvoiceEmail\Stage;
 
 use App\Domain\Invoicing\Application\Pipeline\SendInvoiceEmail\SendInvoiceEmailCommand;
-use App\Domain\Invoicing\Entity\InvoiceStatus;
 use App\Infrastructure\Pipeline\PipelineHandlerInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
@@ -19,10 +18,8 @@ final readonly class MarkInvoiceSentStage implements PipelineHandlerInterface
     {
         assert($payload instanceof SendInvoiceEmailCommand);
 
-        if ($payload->invoice->getStatus() === InvoiceStatus::Draft) {
-            $payload->invoice->setStatus(InvoiceStatus::Issued);
-            $this->em->flush();
-        }
+        $payload->invoice->markSent();
+        $this->em->flush();
 
         return $payload;
     }

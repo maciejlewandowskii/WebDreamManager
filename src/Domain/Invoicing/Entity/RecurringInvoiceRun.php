@@ -45,20 +45,27 @@ class RecurringInvoiceRun
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
     private ?string $deliveryError = null;
 
+    /** @var list<string> */
+    #[ORM\Column(type: 'json', options: ['default' => '[]'])]
+    private array $issueViolations;
+
     #[ORM\Column(type: 'datetime_immutable')]
     private DateTimeImmutable $createdAt;
 
+    /** @param list<string> $issueViolations */
     public function __construct(
         RecurringInvoice $recurringInvoice,
         Invoice $invoice,
         DateTimeImmutable $occurrenceDate,
         BillingPeriod $period,
+        array $issueViolations = [],
     ) {
         $this->recurringInvoice = $recurringInvoice;
         $this->invoice          = $invoice;
         $this->occurrenceDate   = $occurrenceDate;
         $this->periodStart      = $period->start;
         $this->periodEnd        = $period->end;
+        $this->issueViolations  = $issueViolations;
         $this->createdAt        = new DateTimeImmutable();
     }
 
@@ -111,6 +118,12 @@ class RecurringInvoiceRun
     public function getDeliveryError(): ?string
     {
         return $this->deliveryError;
+    }
+
+    /** @return list<string> */
+    public function getIssueViolations(): array
+    {
+        return $this->issueViolations;
     }
 
     public function getCreatedAt(): DateTimeImmutable

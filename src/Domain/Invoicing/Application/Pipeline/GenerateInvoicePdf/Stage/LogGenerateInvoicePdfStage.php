@@ -16,7 +16,7 @@ final readonly class LogGenerateInvoicePdfStage extends AbstractLogStage
         assert($payload instanceof GenerateInvoicePdfCommand);
 
         $this->logUserAction(
-            "Invoice PDF generated: #{$payload->invoice->getNumber()}",
+            "Invoice PDF generated: #{$payload->invoice->getDisplayNumber()}",
             'invoices',
             ['invoice_id' => $payload->invoice->getId(), 'number' => $payload->invoice->getNumber()],
         );

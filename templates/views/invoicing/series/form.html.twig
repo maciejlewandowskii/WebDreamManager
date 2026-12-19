@@ -1,0 +1,26 @@
+{% extends 'layout.html.twig' %}
+
+{% block title %}{{ 'invoice.series.title'|trans({}, 'invoice') }} — WebDream Manager{% endblock %}
+
+{% block content %}
+    {% set breadcrumbs = [{label: 'invoice.series.title'|trans({}, 'invoice'), url: path('app_invoice_series_index')}, {label: series ? series.name : 'invoice.series.new'|trans({}, 'invoice')}] %}
+    <twig:layout:PageHeader title="{{ series ? series.name : 'invoice.series.new'|trans({}, 'invoice') }}" :breadcrumbs="breadcrumbs"/>
+
+    <twig:PageContent>
+        <div class="[max-width:640px]">
+            {{ form_start(form) }}
+            <div class="grid grid-cols-2 gap-4">
+                <div>{{ form_row(form.name) }}</div>
+                <div>{{ form_row(form.pattern) }}</div>
+                <div>{{ form_row(form.reset) }}</div>
+                <div>{{ form_row(form.kind) }}</div>
+                <div>{{ form_row(form.isDefault) }}</div>
+                <div>{{ form_row(form.active) }}</div>
+            </div>
+            <div class="mt-6 flex justify-end gap-2">
+                {{ form_widget(form.save) }}
+            </div>
+            {{ form_end(form) }}
+        </div>
+    </twig:PageContent>
+{% endblock %}

@@ -16,7 +16,7 @@ final readonly class LogSendInvoiceEmailStage extends AbstractLogStage
         assert($payload instanceof SendInvoiceEmailCommand);
 
         $this->logUserAction(
-            "Invoice email sent: #{$payload->invoice->getNumber()} to {$payload->invoice->getCustomer()->getName()}",
+            "Invoice email sent: #{$payload->invoice->getDisplayNumber()} to {$payload->invoice->getCustomer()->getName()}",
             'invoices',
             ['invoice_id' => $payload->invoice->getId(), 'number' => $payload->invoice->getNumber(), 'customer_email' => $payload->invoice->getCustomer()->getEmail()],
         );

@@ -49,7 +49,7 @@
                                             :day="recurringInvoice.dayOfMonth"/>
                 </td>
                 <td class="[font-family:var(--font-mono)] text-[0.8125rem] font-bold whitespace-nowrap">
-                    {{ recurringInvoice.grossTotal|number_format(2, '.', ' ') }} {{ recurringInvoice.currency }}
+                    {{ recurringInvoice.vatBreakdown.grossTotal.toDecimal|number_format(2, '.', ' ') }} {{ recurringInvoice.currency }}
                 </td>
                 <td class="[font-family:var(--font-mono)] text-[0.8125rem] [color:var(--color-on-surface-variant)]">
                     {{ recurringInvoice.nextRunDate ? recurringInvoice.nextRunDate|date('d.m.Y') : '—' }}

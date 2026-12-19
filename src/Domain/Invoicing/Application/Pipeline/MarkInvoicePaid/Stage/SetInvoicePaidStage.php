@@ -7,6 +7,7 @@ namespace App\Domain\Invoicing\Application\Pipeline\MarkInvoicePaid\Stage;
 use App\Domain\Invoicing\Application\Pipeline\MarkInvoicePaid\MarkInvoicePaidCommand;
 use App\Domain\Invoicing\Entity\InvoiceStatus;
 use App\Infrastructure\Pipeline\PipelineHandlerInterface;
+use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 
@@ -20,7 +21,7 @@ final readonly class SetInvoicePaidStage implements PipelineHandlerInterface
         assert($payload instanceof MarkInvoicePaidCommand);
 
         if ($payload->invoice->getStatus() !== InvoiceStatus::Paid) {
-            $payload->invoice->setStatus(InvoiceStatus::Paid);
+            $payload->invoice->markPaid(new DateTimeImmutable('today'));
             $this->em->flush();
         }
 

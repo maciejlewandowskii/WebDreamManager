@@ -1,6 +1,6 @@
 {% extends 'base.html.twig' %}
 
-{% block title %}Invoice {{ invoice.number }} — Payment{% endblock %}
+{% block title %}Invoice {{ invoice.displayNumber }} — Payment{% endblock %}
 {% block body_class %}payment-layout{% endblock %}
 
 {% block body %}
@@ -23,7 +23,7 @@
                 </div>
                 <div>
                     <div class="payment-inv-num-label">Invoice</div>
-                    <div class="payment-inv-number">{{ invoice.number }}</div>
+                    <div class="payment-inv-number">{{ invoice.displayNumber }}</div>
                     {% set s = invoice.status.value %}
                     <span
                         class="payment-inv-status payment-inv-status--{{ s in ['issued','paid','overdue'] ? s : 'default' }}">
@@ -70,14 +70,14 @@
                     </tr>
                     </thead>
                     <tbody>
-                    {% for item in invoice.items %}
+                    {% for item in invoice.lineItems %}
                         <tr>
                             <td class="desc">{{ item.description }}</td>
                             <td class="r">{{ item.quantity }}</td>
                             <td class="r">{{ item.unitPrice|number_format(2, '.', ' ') }}</td>
-                            <td class="r">{{ item.taxRate }}%</td>
-                            <td class="r">{{ item.netTotal|number_format(2, '.', ' ') }}</td>
-                            <td class="r">{{ item.grossTotal|number_format(2, '.', ' ') }}</td>
+                            <td class="r">{{ item.vatRate.printCode }}</td>
+                            <td class="r">{{ item.netAmount|number_format(2, '.', ' ') }}</td>
+                            <td class="r">{{ item.grossAmount|number_format(2, '.', ' ') }}</td>
                         </tr>
                     {% endfor %}
                     </tbody>
@@ -92,7 +92,7 @@
                     <div class="payment-total-row">
                         <span class="lbl">VAT</span>
                         <span
-                            class="amt">{{ invoice.taxTotal|number_format(2, '.', ' ') }} {{ invoice.currency }}</span>
+                            class="amt">{{ invoice.vatTotal|number_format(2, '.', ' ') }} {{ invoice.currency }}</span>
                     </div>
                     <div class="payment-total-row grand">
                         <span class="lbl">Total due</span>

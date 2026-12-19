@@ -110,7 +110,12 @@
                                         <td class="text-right">
                                             <form method="post"
                                                   action="{{ path('app_project_member_remove', {id: project.id, memberId: member.id}) }}"
-                                                  onsubmit="return confirm('Remove {{ member.user.fullName }} from this project?')">
+                                                  data-controller="delete-confirm"
+                                                  data-action="submit->delete-confirm#submit"
+                                                  data-delete-confirm-mode-value="navigate"
+                                                  data-delete-confirm-title-value="Remove member"
+                                                  data-delete-confirm-message-value="Remove {{ member.user.fullName }} from this project?"
+                                                  data-delete-confirm-confirm-label-value="Remove member">
                                                 <input type="hidden" name="_token"
                                                        value="{{ csrf_token('remove_member_' ~ member.id) }}">
                                                 <button type="submit"

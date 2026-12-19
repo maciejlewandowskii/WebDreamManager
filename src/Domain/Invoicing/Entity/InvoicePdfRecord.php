@@ -35,8 +35,12 @@ class InvoicePdfRecord
     #[ORM\Column(type: 'datetime_immutable')]
     private DateTimeImmutable $generatedAt;
 
-    public function __construct(Invoice $invoice, string $colorMode, string $filePath, string $fileName)
+    #[ORM\Column(type: 'date_immutable', nullable: true)]
+    private ?DateTimeImmutable $duplicateIssuedAt;
+
+    public function __construct(Invoice $invoice, string $colorMode, string $filePath, string $fileName, ?DateTimeImmutable $duplicateIssuedAt = null)
     {
+        $this->duplicateIssuedAt = $duplicateIssuedAt;
         $this->invoice     = $invoice;
         $this->colorMode   = $colorMode;
         $this->filePath    = $filePath;
@@ -50,4 +54,6 @@ class InvoicePdfRecord
     public function getFilePath(): string { return $this->filePath; }
     public function getFileName(): string { return $this->fileName; }
     public function getGeneratedAt(): DateTimeImmutable { return $this->generatedAt; }
+    public function getDuplicateIssuedAt(): ?DateTimeImmutable { return $this->duplicateIssuedAt; }
+    public function isDuplicate(): bool { return $this->duplicateIssuedAt !== null; }
 }

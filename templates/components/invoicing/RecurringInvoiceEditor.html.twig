@@ -33,7 +33,7 @@
             <div>
                 <label class="form-label">{{ 'recurring_invoice.field.currency'|trans }}</label>
                 <select class="form-select" data-model="currency">
-                    {% for c in ['PLN', 'EUR', 'USD', 'GBP'] %}
+                    {% for c in this.currencies %}
                         <option value="{{ c }}" {{ currency == c ? 'selected' }}>{{ c }}</option>
                     {% endfor %}
                 </select>
@@ -41,8 +41,11 @@
             </div>
             <div>
                 <label class="form-label">{{ 'recurring_invoice.field.default_tax_rate'|trans }}</label>
-                <input type="number" class="form-input editor-field" value="{{ defaultTaxRate }}"
-                       data-model="defaultTaxRate" min="0" max="100" step="1">
+                <select class="form-select" data-model="defaultTaxRate">
+                    {% for rate in this.vatRates %}
+                        <option value="{{ rate.value }}" {{ defaultTaxRate == rate.value ? 'selected' }}>{{ rate.labelKey|trans({}, 'invoice') }}</option>
+                    {% endfor %}
+                </select>
                 <twig:FieldErrors :messages="this.getErrors('defaultTaxRate')"/>
             </div>
             <div>
@@ -59,14 +62,17 @@
 
     <section class="[margin-bottom:2rem]">
         <h3 class="{{ sectionTitle }}">{{ 'recurring_invoice.section.items'|trans }}</h3>
+        <datalist id="recurring-invoice-units">
+            {% for unit in this.units %}<option value="{{ unit }}">{% endfor %}
+        </datalist>
         <table class="editor-table [margin-bottom:0.5rem]">
             <thead>
             <tr>
-                <th class="[width:42%]">{{ 'recurring_invoice.item.description'|trans }}</th>
+                <th class="[width:34%]">{{ 'recurring_invoice.item.description'|trans }}</th>
                 <th class="[width:12%]">{{ 'recurring_invoice.item.quantity'|trans }}</th>
                 <th class="[width:8%]">{{ 'recurring_invoice.item.unit'|trans }}</th>
                 <th class="[width:15%]">{{ 'recurring_invoice.item.unit_price'|trans }}</th>
-                <th class="[width:10%]">{{ 'recurring_invoice.item.tax_rate'|trans }}</th>
+                <th class="[width:18%]">{{ 'recurring_invoice.item.tax_rate'|trans }}</th>
                 <th class="[width:10%] text-right">{{ 'recurring_invoice.item.net_total'|trans }}</th>
                 <th class="[width:3%]"></th>
             </tr>
@@ -89,11 +95,7 @@
                         <twig:FieldErrors :messages="this.getErrors('items[' ~ i ~ '][quantity]')"/>
                     </td>
                     <td>
-                        <select class="editor-field" data-model="items[{{ i }}][unit]">
-                            {% for u in ['unit', 'h', 'pcs', 'day', 'month'] %}
-                                <option value="{{ u }}" {{ (item.unit ?? 'unit') == u ? 'selected' }}>{{ u }}</option>
-                            {% endfor %}
-                        </select>
+                        <input type="text" class="editor-field" list="recurring-invoice-units" value="{{ item.unit }}" data-model="items[{{ i }}][unit]" maxlength="20">
                         <twig:FieldErrors :messages="this.getErrors('items[' ~ i ~ '][unit]')"/>
                     </td>
                     <td>
@@ -102,12 +104,15 @@
                         <twig:FieldErrors :messages="this.getErrors('items[' ~ i ~ '][unitPrice]')"/>
                     </td>
                     <td>
-                        <input type="number" class="editor-field" value="{{ item.taxRate }}"
-                               data-model="items[{{ i }}][taxRate]" min="0" max="100" step="1">
+                        <select class="editor-field" data-model="items[{{ i }}][taxRate]">
+                            {% for rate in this.vatRates %}
+                                <option value="{{ rate.value }}" {{ item.taxRate == rate.value ? 'selected' }}>{{ rate.labelKey|trans({}, 'invoice') }}</option>
+                            {% endfor %}
+                        </select>
                         <twig:FieldErrors :messages="this.getErrors('items[' ~ i ~ '][taxRate]')"/>
                     </td>
                     <td class="text-right [padding:0.5rem_0.75rem] [font-family:var(--font-mono)] text-[0.8125rem] [color:var(--color-on-surface-variant)] whitespace-nowrap">
-                        {{ (item.quantity * item.unitPrice)|number_format(2, '.', ' ') }}
+                        {% set amounts = this.lineAmounts(item) %}{{ amounts ? amounts.net.toDecimal|number_format(2, '.', ' ') : '—' }}
                     </td>
                     <td class="text-center">
                         <button type="button" data-action="live#action" data-live-action-param="removeItem"
@@ -121,6 +126,26 @@
             </tbody>
         </table>
         <twig:FieldErrors :messages="this.getErrors('items')"/>
+
+        {% if this.hasExemptItems or exemptionBasisType != '' %}
+            <div class="[display:grid] [grid-template-columns:1fr_2fr] [gap:1rem] [margin:0.5rem_0_1rem]">
+                <div>
+                    <label class="form-label">{{ 'invoice.field.exemption_basis_type'|trans({}, 'invoice') }} *</label>
+                    <select class="form-select" data-model="exemptionBasisType">
+                        <option value="">—</option>
+                        {% for type in this.exemptionBasisTypes %}
+                            <option value="{{ type.value }}" {{ exemptionBasisType == type.value ? 'selected' }}>{{ type.labelKey|trans({}, 'invoice') }}</option>
+                        {% endfor %}
+                    </select>
+                    <twig:FieldErrors :messages="this.getErrors('exemptionBasisType')"/>
+                </div>
+                <div>
+                    <label class="form-label">{{ 'invoice.field.exemption_basis'|trans({}, 'invoice') }} *</label>
+                    <input type="text" class="form-input editor-field" value="{{ exemptionBasis }}" data-model="exemptionBasis" placeholder="{{ 'invoice.field.exemption_basis_placeholder'|trans({}, 'invoice') }}">
+                    <twig:FieldErrors :messages="this.getErrors('exemptionBasis')"/>
+                </div>
+            </div>
+        {% endif %}
 
         <div class="flex items-start justify-between [gap:1.5rem] [margin-top:0.5rem]">
             <div>
@@ -138,15 +163,15 @@
             <div class="editor-totals [min-width:280px]">
                 <div class="editor-totals-row">
                     <span>{{ 'recurring_invoice.total.net'|trans }}</span>
-                    <span class="[font-family:var(--font-mono)]">{{ this.netTotal|number_format(2, '.', ' ') }} {{ currency }}</span>
+                    <span class="[font-family:var(--font-mono)]">{{ this.vatBreakdown.netTotal.toDecimal|number_format(2, '.', ' ') }} {{ currency }}</span>
                 </div>
                 <div class="editor-totals-row">
                     <span>{{ 'recurring_invoice.total.tax'|trans }}</span>
-                    <span class="[font-family:var(--font-mono)]">{{ this.taxTotal|number_format(2, '.', ' ') }} {{ currency }}</span>
+                    <span class="[font-family:var(--font-mono)]">{{ this.vatBreakdown.vatTotal.toDecimal|number_format(2, '.', ' ') }} {{ currency }}</span>
                 </div>
                 <div class="editor-totals-row gross">
                     <span>{{ 'recurring_invoice.total.gross'|trans }}</span>
-                    <span class="[font-family:var(--font-mono)]">{{ this.grossTotal|number_format(2, '.', ' ') }} {{ currency }}</span>
+                    <span class="[font-family:var(--font-mono)]">{{ this.vatBreakdown.grossTotal.toDecimal|number_format(2, '.', ' ') }} {{ currency }}</span>
                 </div>
             </div>
         </div>

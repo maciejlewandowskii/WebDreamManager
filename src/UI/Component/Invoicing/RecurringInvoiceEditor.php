@@ -7,18 +7,26 @@ namespace App\UI\Component\Invoicing;
 use App\Domain\Customer\Entity\Customer;
 use App\Domain\Customer\Repository\CustomerRepositoryInterface;
 use App\Domain\Invoicing\Application\Data\RecurringInvoiceData;
+use App\Domain\Invoicing\Application\Draft\DraftPreviewCalculator;
 use App\Domain\Invoicing\Application\Pipeline\CreateRecurringInvoice\CreateRecurringInvoiceCommand;
 use App\Domain\Invoicing\Application\Pipeline\UpdateRecurringInvoice\UpdateRecurringInvoiceCommand;
 use App\Domain\Invoicing\Application\Recurring\RecurringInvoiceDataMapper;
 use App\Domain\Invoicing\Application\Recurring\RecurringInvoicePlaceholderResolver;
 use App\Domain\Invoicing\Application\Recurring\RecurringInvoicePreviewer;
 use App\Domain\Invoicing\Entity\BillingTiming;
+use App\Domain\Invoicing\Entity\DocumentLanguage;
+use App\Domain\Invoicing\Entity\ExemptionBasisType;
 use App\Domain\Invoicing\Entity\RecurrenceFrequency;
 use App\Domain\Invoicing\Entity\RecurringIssueMode;
+use App\Domain\Invoicing\Port\InvoicingDefaultsInterface;
 use App\Domain\Invoicing\Repository\RecurringInvoiceRepositoryInterface;
 use App\Domain\Invoicing\ValueObject\BillingPeriod;
+use App\Domain\Invoicing\ValueObject\LineAmounts;
+use App\Domain\Invoicing\ValueObject\PriceMethod;
 use App\Domain\Invoicing\ValueObject\RecurrenceRule;
 use App\Domain\Invoicing\ValueObject\RecurrenceSchedule;
+use App\Domain\Invoicing\ValueObject\VatBreakdown;
+use App\Domain\Invoicing\ValueObject\VatRate;
 use App\Domain\Project\Entity\Project;
 use App\Domain\Project\Repository\ProjectRepositoryInterface;
 use App\Infrastructure\Pipeline\PipelineHandlerInterface;
@@ -61,10 +69,16 @@ final class RecurringInvoiceEditor
     public string $projectId = '';
 
     #[LiveProp(writable: true)]
-    public string $currency = 'PLN';
+    public string $currency = '';
 
     #[LiveProp(writable: true)]
-    public string $defaultTaxRate = '23';
+    public string $defaultTaxRate = '';
+
+    #[LiveProp(writable: true)]
+    public string $exemptionBasisType = '';
+
+    #[LiveProp(writable: true)]
+    public string $exemptionBasis = '';
 
     #[LiveProp(writable: true)]
     public string $notes = '';
@@ -122,7 +136,9 @@ final class RecurringInvoiceEditor
         private readonly ProjectRepositoryInterface $projectRepository,
         private readonly RecurringInvoiceDataMapper $mapper,
         private readonly RecurringInvoicePreviewer $previewer,
+        private readonly DraftPreviewCalculator $preview,
         private readonly ClockInterface $clock,
+        private readonly InvoicingDefaultsInterface $defaults,
         private readonly RequestStack $requestStack,
         private readonly UrlGeneratorInterface $router,
         private readonly ValidatorInterface $validator,
@@ -143,7 +159,11 @@ final class RecurringInvoiceEditor
 
         $data            = new RecurringInvoiceData();
         $data->startDate = $this->clock->now()->format('Y-m-d');
-        $data->items     = [['description' => '', 'quantity' => '1', 'unit' => 'unit', 'unitPrice' => '0', 'taxRate' => '23']];
+        $data->currency       = $this->defaults->currency();
+        $data->defaultTaxRate = $this->defaults->vatRate()->value;
+        $data->locale         = $this->defaults->language() === DocumentLanguage::English ? DocumentLanguage::English->value : $data->locale;
+        $data->paymentDueDays = (string) $this->defaults->paymentDays();
+        $data->items     = [$this->emptyItem($data->defaultTaxRate)];
 
         $customer = $customerId !== '' ? $this->customerRepository->findById($customerId) : null;
         if ($customer !== null) {
@@ -163,7 +183,7 @@ final class RecurringInvoiceEditor
     #[LiveAction]
     public function addItem(): void
     {
-        $this->items[] = ['description' => '', 'quantity' => '1', 'unit' => 'unit', 'unitPrice' => '0', 'taxRate' => $this->defaultTaxRate];
+        $this->items[] = $this->emptyItem($this->defaultTaxRate);
     }
 
     #[LiveAction]
@@ -274,29 +294,44 @@ final class RecurringInvoiceEditor
         return $this->issueMode === RecurringIssueMode::Issue->value;
     }
 
-    public function getNetTotal(): float
+    public function getVatBreakdown(): VatBreakdown
     {
-        $total = 0.0;
-        foreach ($this->items as $item) {
-            $total += (float) $item['quantity'] * (float) $item['unitPrice'];
-        }
-
-        return $total;
+        return $this->preview->breakdown($this->items, PriceMethod::Net->value, $this->currency, $this->defaultTaxRate);
     }
 
-    public function getTaxTotal(): float
+    /** @param array<string, mixed> $item */
+    public function lineAmounts(array $item): ?LineAmounts
     {
-        $total = 0.0;
-        foreach ($this->items as $item) {
-            $total += (float) $item['quantity'] * (float) $item['unitPrice'] * ((float) $item['taxRate'] / 100);
-        }
-
-        return $total;
+        return $this->preview->lineAmounts($item, PriceMethod::Net->value, $this->currency, $this->defaultTaxRate);
     }
 
-    public function getGrossTotal(): float
+    /** @return list<VatRate> */
+    public function getVatRates(): array
     {
-        return $this->getNetTotal() + $this->getTaxTotal();
+        return VatRate::selectable();
+    }
+
+    /** @return list<ExemptionBasisType> */
+    public function getExemptionBasisTypes(): array
+    {
+        return ExemptionBasisType::cases();
+    }
+
+    public function hasExemptItems(): bool
+    {
+        return array_any($this->items, static fn (array $item): bool => $item['taxRate'] === VatRate::Exempt->value);
+    }
+
+    /** @return list<string> */
+    public function getUnits(): array
+    {
+        return $this->defaults->units();
+    }
+
+    /** @return list<string> */
+    public function getCurrencies(): array
+    {
+        return array_values(array_unique([...$this->defaults->currencies(), $this->currency]));
     }
 
     /** @return Customer[] */
@@ -350,6 +385,8 @@ final class RecurringInvoiceEditor
         $this->projectId      = $data->projectId;
         $this->currency       = $data->currency;
         $this->defaultTaxRate = $data->defaultTaxRate;
+        $this->exemptionBasisType = $data->exemptionBasisType;
+        $this->exemptionBasis     = $data->exemptionBasis;
         $this->notes          = $data->notes;
         $this->paymentTerms   = $data->paymentTerms;
         $this->bankAccount    = $data->bankAccount;
@@ -375,6 +412,8 @@ final class RecurringInvoiceEditor
         $data->projectId      = $this->projectId;
         $data->currency       = $this->currency;
         $data->defaultTaxRate = $this->defaultTaxRate;
+        $data->exemptionBasisType = $this->exemptionBasisType;
+        $data->exemptionBasis     = $this->exemptionBasis;
         $data->notes          = $this->notes;
         $data->paymentTerms   = $this->paymentTerms;
         $data->bankAccount    = $this->bankAccount;
@@ -392,5 +431,11 @@ final class RecurringInvoiceEditor
         $data->items          = array_values($this->items);
 
         return $data;
+    }
+
+    /** @return array{description: string, quantity: string, unit: string, unitPrice: string, taxRate: string} */
+    private function emptyItem(string $taxRate): array
+    {
+        return ['description' => '', 'quantity' => '1', 'unit' => $this->defaults->units()[0], 'unitPrice' => '0', 'taxRate' => $taxRate];
     }
 }

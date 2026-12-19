@@ -4,20 +4,21 @@ declare(strict_types=1);
 
 namespace App\Domain\Invoicing\Application\Pipeline\CreateInvoiceFromTimeTracking\Stage;
 
+use App\Domain\Invoicing\Application\Draft\InvoiceDraftMapper;
+use App\Domain\Invoicing\Application\Draft\InvoiceFormDataFactory;
 use App\Domain\Invoicing\Application\Pipeline\CreateInvoiceFromTimeTracking\CreateInvoiceFromTimeTrackingCommand;
-use App\Domain\Invoicing\Entity\Invoice;
-use App\Domain\Invoicing\Entity\InvoiceItem;
-use App\Domain\Invoicing\Repository\InvoiceRepositoryInterface;
+use App\Domain\Invoicing\ValueObject\Unit;
 use App\Domain\TimeTracking\Repository\TimeRecordRepositoryInterface;
 use App\Infrastructure\Pipeline\PipelineHandlerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 
 #[AutoconfigureTag('app.invoice.from_time_tracking', attributes: ['priority' => 200])]
-final class BuildInvoiceFromTimeRecordsStage implements PipelineHandlerInterface
+final readonly class BuildInvoiceFromTimeRecordsStage implements PipelineHandlerInterface
 {
     public function __construct(
-        private readonly InvoiceRepositoryInterface $invoiceRepository,
-        private readonly TimeRecordRepositoryInterface $timeRecordRepository,
+        private InvoiceDraftMapper $mapper,
+        private TimeRecordRepositoryInterface $timeRecordRepository,
+        private InvoiceFormDataFactory $formData,
     ) {}
 
     public function handle(mixed $payload): mixed
@@ -26,30 +27,39 @@ final class BuildInvoiceFromTimeRecordsStage implements PipelineHandlerInterface
 
         $project  = $payload->project;
         $customer = $project->getCustomer();
-        $invoice  = new Invoice($this->invoiceRepository->getNextNumber(), $customer);
-        $invoice->setProject($project);
 
-        $sortOrder = 0;
+        $data             = $this->formData->blank();
+        $data->customerId = $customer->getId();
+        $data->projectId  = $project->getId();
+        $data->currency   = $customer->getHourlyRateCurrency();
+
+        $records = [];
         foreach ($payload->recordIds as $recordId) {
             $record = $this->timeRecordRepository->findById((string) $recordId);
             if ($record === null || $record->getProject()->getId() !== $project->getId()) {
                 continue;
             }
 
-            $label = $record->getTitle() . ' (' . $record->getDate()->format('d.m.Y') . ')';
-
-            $item = new InvoiceItem($invoice);
-            $item->setDescription($label);
-            $item->setQuantity($record->getSpentHours());
-            $item->setUnitPrice($customer->getHourlyRate() ?? '0');
-            $item->setTaxRate($invoice->getDefaultTaxRate());
-            $item->setSortOrder($sortOrder++);
-            $invoice->addItem($item);
-
-            $record->setInvoiced(true);
+            $data->items[] = [
+                'description' => $record->getTitle() . ' (' . $record->getDate()->format('d.m.Y') . ')',
+                'quantity'    => $record->getSpentHours(),
+                'unit'        => Unit::HOUR,
+                'unitPrice'   => $customer->getHourlyRate() ?? '0',
+                'taxRate'     => $data->defaultTaxRate,
+            ];
+            $records[] = $record;
         }
 
-        $payload->result = $invoice;
+        $dates = array_map(static fn ($record): string => $record->getDate()->format('Y-m-d'), $records);
+        if ($dates !== []) {
+            $data->saleDate = max($dates);
+        }
+
+        $payload->result = $this->mapper->create($data);
+
+        foreach ($records as $record) {
+            $record->setInvoiced(true);
+        }
 
         return $payload;
     }

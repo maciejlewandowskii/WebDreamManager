@@ -47,6 +47,25 @@ final class CustomerType extends AbstractType
                 'required' => false,
                 'attr'     => ['placeholder' => '000-000-00-00'],
             ])
+            ->add('address', TextType::class, [
+                'label'    => 'Street address',
+                'required' => false,
+                'attr'     => ['placeholder' => 'ul. Przykładowa 1/2'],
+            ])
+            ->add('postalCode', TextType::class, [
+                'label'    => 'Postal code',
+                'required' => false,
+                'attr'     => ['placeholder' => '00-000'],
+            ])
+            ->add('city', TextType::class, [
+                'label'    => 'City',
+                'required' => false,
+            ])
+            ->add('country', TextType::class, [
+                'label'    => 'Country code (ISO)',
+                'required' => false,
+                'attr'     => ['placeholder' => 'PL', 'maxlength' => 2],
+            ])
             ->add('hourlyRate', MoneyCurrencyType::class, [
                 'label'    => 'Hourly Rate',
                 'required' => false,

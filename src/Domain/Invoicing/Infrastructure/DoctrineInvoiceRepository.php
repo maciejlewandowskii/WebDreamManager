@@ -6,6 +6,7 @@ namespace App\Domain\Invoicing\Infrastructure;
 
 use App\Domain\Customer\Entity\Customer;
 use App\Domain\Invoicing\Entity\Invoice;
+use App\Domain\Invoicing\Entity\InvoiceKind;
 use App\Domain\Invoicing\Entity\InvoiceStatus;
 use App\Domain\Invoicing\Repository\InvoiceRepositoryInterface;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
@@ -21,6 +22,7 @@ final class DoctrineInvoiceRepository extends ServiceEntityRepository implements
         'customer'   => 'c.name',
         'issuedAt'   => 'i.issuedAt',
         'dueAt'      => 'i.dueAt',
+        'kind'       => 'i.kind',
         'netTotal'   => 'i.netTotal',
         'grossTotal' => 'i.grossTotal',
         'status'     => 'i.status',
@@ -137,17 +139,74 @@ final class DoctrineInvoiceRepository extends ServiceEntityRepository implements
         return [$field, $direction];
     }
 
-    public function getNextNumber(): string
+    public function findSettleableAdvances(Customer $customer, string $currency, ?Invoice $forFinal = null): array
     {
-        $year  = date('Y');
-        $count = (int) $this->createQueryBuilder('i')
-            ->select('COUNT(i.id)')
-            ->where('i.number LIKE :prefix')
-            ->setParameter('prefix', 'INV/' . $year . '/%')
+        /** @var list<Invoice> $advances */
+        $advances = $this->createQueryBuilder('i')
+            ->where('i.customer = :customer')
+            ->andWhere('i.kind = :kind')
+            ->andWhere('i.currency = :currency')
+            ->andWhere('i.status NOT IN (:excluded)')
+            ->setParameter('customer', $customer)
+            ->setParameter('kind', InvoiceKind::Advance->value)
+            ->setParameter('currency', $currency)
+            ->setParameter('excluded', [InvoiceStatus::Draft->value, InvoiceStatus::Cancelled->value])
+            ->orderBy('i.issuedAt', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        /** @var list<Invoice> $finals */
+        $finals = $this->createQueryBuilder('f')
+            ->where('f.kind = :kind')
+            ->andWhere('f.customer = :customer')
+            ->andWhere('f.status != :cancelled')
+            ->setParameter('kind', InvoiceKind::Final->value)
+            ->setParameter('cancelled', InvoiceStatus::Cancelled->value)
+            ->setParameter('customer', $customer)
+            ->getQuery()
+            ->getResult();
+
+        $settledIds = [];
+        foreach ($finals as $final) {
+            if ($final === $forFinal) {
+                continue;
+            }
+            foreach ($final->getSettledAdvances() as $settled) {
+                $settledIds[$settled->getId()] = true;
+            }
+        }
+
+        $open = array_filter($advances, static fn (Invoice $advance): bool => !isset($settledIds[$advance->getId()]));
+
+        return array_values($open);
+    }
+
+    public function isSettledByFinal(Invoice $advance): bool
+    {
+        $count = $this->createQueryBuilder('f')
+            ->select('COUNT(f.id)')
+            ->where(':advance MEMBER OF f.settledAdvances')
+            ->andWhere('f.status != :cancelled')
+            ->setParameter('advance', $advance)
+            ->setParameter('cancelled', InvoiceStatus::Cancelled->value)
             ->getQuery()
             ->getSingleScalarResult();
 
-        return sprintf('INV/%s/%04d', $year, $count + 1);
+        return (int) $count > 0;
+    }
+
+    public function findCorrectionsOf(Invoice $invoice): array
+    {
+        /** @var list<Invoice> $corrections */
+        $corrections = $this->createQueryBuilder('i')
+            ->where('i.correctedInvoice = :invoice')
+            ->setParameter('invoice', $invoice)
+            ->orderBy('i.issuedAt', 'ASC')
+            ->addOrderBy('i.createdAt', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return $corrections;
     }
 
     public function save(Invoice $invoice, bool $flush = true): void
@@ -156,6 +215,11 @@ final class DoctrineInvoiceRepository extends ServiceEntityRepository implements
         if ($flush) {
             $this->getEntityManager()->flush();
         }
+    }
+
+    public function discardChanges(): void
+    {
+        $this->getEntityManager()->clear();
     }
 
     public function remove(Invoice $invoice, bool $flush = true): void

@@ -25,6 +25,11 @@ enum InvoiceStatus: string
         };
     }
 
+    public function labelKey(): string
+    {
+        return 'invoice.status.' . $this->value;
+    }
+
     public function color(): string
     {
         return match($this) {

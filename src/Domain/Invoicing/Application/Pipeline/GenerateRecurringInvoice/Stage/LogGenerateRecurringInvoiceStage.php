@@ -28,9 +28,9 @@ final readonly class LogGenerateRecurringInvoiceStage extends AbstractLogStage
         }
 
         $this->logSystem(
-            "Recurring invoice generated: #{$payload->invoice->getNumber()} from {$recurringInvoice->getName()}",
+            "Recurring invoice generated: #{$payload->invoice->getDisplayNumber()} from {$recurringInvoice->getName()}",
             'invoices',
-            $context + ['invoice_id' => $payload->invoice->getId(), 'number' => $payload->invoice->getNumber()],
+            $context + ['invoice_id' => $payload->invoice->getId(), 'number' => $payload->invoice->getNumber(), 'issue_violations' => $payload->issueViolations],
         );
 
         return $payload;

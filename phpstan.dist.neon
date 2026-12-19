@@ -8,5 +8,9 @@ parameters:
         - tests/
     symfony:
         containerXmlPath: var/cache/dev/App_KernelDevDebugContainer.xml
+    ignoreErrors:
+        -
+            identifier: symfonyContainer.serviceNotFound
+            path: tests/*
     doctrine:
         objectManagerLoader: tests/bootstrap_doctrine.php

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Invoicing\Application\Data;
 
+use App\Domain\Invoicing\ValueObject\PriceMethod;
 use Symfony\Component\Validator\Constraints as Assert;
 
 final class QuoteFormData
@@ -23,18 +24,20 @@ final class QuoteFormData
     ])]
     public string $validUntil = '';
 
-    #[Assert\NotBlank]
-    #[Assert\Length(exactly: 3)]
-    public string $currency = 'PLN';
+    #[Assert\Callback([InvoicingConstraints::class, 'currency'])]
+    public string $currency = '';
 
-    #[Assert\Sequentially([new Assert\NotBlank(), new Assert\Type('numeric'), new Assert\Range(min: 0, max: 100)])]
-    public string $defaultTaxRate = '23';
+    #[Assert\Callback([InvoicingConstraints::class, 'vatRate'])]
+    public string $defaultTaxRate = '';
+
+    #[Assert\Choice(callback: [PriceMethod::class, 'values'])]
+    public string $priceMethod = PriceMethod::Net->value;
 
     public string $notes = '';
 
     public string $introText = '';
 
-    /** @var array<int, array{description: string, quantity: string, unit: string, unitPrice: string, taxRate: string}> */
+    /** @var array<int, array{description: string, quantity: string, unit: string, unitPrice: string, taxRate: string, discountPercent?: string}> */
     #[Assert\Count(min: 1, minMessage: 'Add at least one line item.')]
     #[Assert\All([
         new Assert\Collection(fields: [
@@ -42,7 +45,8 @@ final class QuoteFormData
             'quantity'    => new Assert\Sequentially([new Assert\NotBlank(), new Assert\Type('numeric'), new Assert\PositiveOrZero()]),
             'unit'        => [new Assert\NotBlank(), new Assert\Length(max: 20)],
             'unitPrice'   => new Assert\Sequentially([new Assert\NotBlank(), new Assert\Type('numeric'), new Assert\PositiveOrZero()]),
-            'taxRate'     => new Assert\Sequentially([new Assert\NotBlank(), new Assert\Type('numeric'), new Assert\Range(min: 0, max: 100)]),
+            'taxRate'     => new Assert\Sequentially([new Assert\NotBlank(), new Assert\Callback([InvoicingConstraints::class, 'vatRate'])]),
+            'discountPercent' => new Assert\Optional([new Assert\Type('numeric'), new Assert\Range(min: 0, max: 100)]),
         ]),
     ])]
     public array $items = [];

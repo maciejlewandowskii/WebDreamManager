@@ -7,6 +7,11 @@ namespace App\Domain\Invoicing\Entity;
 use App\Domain\Customer\Entity\Customer;
 use App\Domain\Project\Entity\Project;
 use App\Domain\Invoicing\Infrastructure\DoctrineQuoteRepository;
+use App\Domain\Invoicing\ValueObject\PolishVatRules;
+use App\Domain\Invoicing\ValueObject\PriceMethod;
+use App\Domain\Invoicing\ValueObject\TaxableLine;
+use App\Domain\Invoicing\ValueObject\VatBreakdown;
+use App\Domain\Invoicing\ValueObject\VatRate;
 use DateTimeImmutable;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
@@ -45,10 +50,13 @@ class Quote
     private ?DateTimeImmutable $validUntil = null;
 
     #[ORM\Column(type: 'string', length: 3, options: ['default' => 'PLN'])]
-    private string $currency = 'PLN';
+    private string $currency = PolishVatRules::CURRENCY;
 
-    #[ORM\Column(type: 'decimal', precision: 5, scale: 2, options: ['default' => '23'])]
+    #[ORM\Column(type: 'string', length: 10, options: ['default' => '23'])]
     private string $defaultTaxRate = '23';
+
+    #[ORM\Column(type: 'string', length: 10, enumType: PriceMethod::class, options: ['default' => 'net'])]
+    private PriceMethod $priceMethod = PriceMethod::Net;
 
     #[ORM\Column(type: 'text', nullable: true)]
     private ?string $notes = null;
@@ -93,6 +101,7 @@ class Quote
             'unit' => $i->getUnit(),
             'price' => $i->getUnitPrice(),
             'taxRate' => $i->getTaxRate(),
+            'discount' => $i->getDiscountPercent(),
         ], $this->items->toArray()));
     }
 
@@ -118,7 +127,9 @@ class Quote
     public function getCurrency(): string { return $this->currency; }
     public function setCurrency(string $currency): void { $this->currency = $currency; }
     public function getDefaultTaxRate(): string { return $this->defaultTaxRate; }
-    public function setDefaultTaxRate(string $taxRate): void { $this->defaultTaxRate = $taxRate; }
+    public function setDefaultTaxRate(string $taxRate): void { $this->defaultTaxRate = VatRate::fromInput($taxRate)->value; }
+    public function getPriceMethod(): PriceMethod { return $this->priceMethod; }
+    public function setPriceMethod(PriceMethod $priceMethod): void { $this->priceMethod = $priceMethod; }
     public function getNotes(): ?string { return $this->notes; }
     public function setNotes(?string $notes): void { $this->notes = $notes; }
     public function getIntroText(): ?string { return $this->introText; }
@@ -149,19 +160,26 @@ class Quote
         );
     }
 
-    public function getNetTotal(): float
+    public function getVatBreakdown(): VatBreakdown
     {
-        return array_sum($this->items->map(fn (QuoteItem $i) => $i->getNetTotal())->toArray());
+        $lines = array_map(static fn (QuoteItem $item): TaxableLine => $item->toTaxableLine(), array_values($this->items->toArray()));
+
+        return VatBreakdown::calculate($lines, $this->priceMethod, $this->currency);
     }
 
-    public function getTaxTotal(): float
+    public function getNetTotal(): string
     {
-        return array_sum($this->items->map(fn (QuoteItem $i) => $i->getTaxAmount())->toArray());
+        return $this->getVatBreakdown()->netTotal()->toDecimal();
     }
 
-    public function getGrossTotal(): float
+    public function getTaxTotal(): string
     {
-        return $this->getNetTotal() + $this->getTaxTotal();
+        return $this->getVatBreakdown()->vatTotal()->toDecimal();
+    }
+
+    public function getGrossTotal(): string
+    {
+        return $this->getVatBreakdown()->grossTotal()->toDecimal();
     }
 
     public function getCreatedAt(): DateTimeImmutable { return $this->createdAt; }

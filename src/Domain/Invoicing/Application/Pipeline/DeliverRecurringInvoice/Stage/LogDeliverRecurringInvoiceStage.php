@@ -18,12 +18,12 @@ final readonly class LogDeliverRecurringInvoiceStage extends AbstractLogStage
         $context = ['invoice_id' => $payload->invoice->getId(), 'run_id' => $payload->run->getId()];
 
         if ($payload->skipReason !== null) {
-            $this->logSystem("Recurring invoice #{$payload->invoice->getNumber()} not emailed: {$payload->skipReason}", 'invoices', $context);
+            $this->logSystem("Recurring invoice #{$payload->invoice->getDisplayNumber()} not emailed: {$payload->skipReason}", 'invoices', $context);
 
             return $payload;
         }
 
-        $this->logSystem("Recurring invoice #{$payload->invoice->getNumber()} emailed to customer", 'invoices', $context);
+        $this->logSystem("Recurring invoice #{$payload->invoice->getDisplayNumber()} emailed to customer", 'invoices', $context);
 
         return $payload;
     }
