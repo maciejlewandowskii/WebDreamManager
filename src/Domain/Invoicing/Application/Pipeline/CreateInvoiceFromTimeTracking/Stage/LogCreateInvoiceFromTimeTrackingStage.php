@@ -17,7 +17,7 @@ final readonly class LogCreateInvoiceFromTimeTrackingStage extends AbstractLogSt
         assert($payload->result !== null);
 
         $this->logUserAction(
-            "Invoice created from time tracking: #{$payload->result->getNumber()}",
+            "Invoice created from time tracking: #{$payload->result->getDisplayNumber()}",
             'invoices',
             ['id' => $payload->result->getId(), 'number' => $payload->result->getNumber(), 'project' => $payload->project->getName(), 'records' => count($payload->recordIds)],
         );

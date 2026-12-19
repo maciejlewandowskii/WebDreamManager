@@ -27,6 +27,18 @@ final class CustomerData
     #[Assert\Length(max: 255)]
     public ?string $taxId = null;
 
+    #[Assert\Length(max: 255)]
+    public ?string $address = null;
+
+    #[Assert\Length(max: 20)]
+    public ?string $postalCode = null;
+
+    #[Assert\Length(max: 100)]
+    public ?string $city = null;
+
+    #[Assert\Length(max: 100)]
+    public ?string $country = null;
+
     public ?string $notes = null;
 
     public CustomerStatus $status = CustomerStatus::Active;
@@ -48,6 +60,10 @@ final class CustomerData
         $data->phone        = $customer->getPhone();
         $data->company      = $customer->getCompany();
         $data->taxId        = $customer->getTaxId();
+        $data->address      = $customer->getAddress();
+        $data->postalCode   = $customer->getPostalCode();
+        $data->city         = $customer->getCity();
+        $data->country      = $customer->getCountry();
         $data->notes        = $customer->getNotes();
         $data->status       = $customer->getStatus();
         $data->hourlyRate   = ['amount' => $customer->getHourlyRate(), 'currency' => $customer->getHourlyRateCurrency()];
@@ -63,6 +79,10 @@ final class CustomerData
         $customer->setPhone($this->phone !== '' ? $this->phone : null);
         $customer->setCompany($this->company !== '' ? $this->company : null);
         $customer->setTaxId($this->taxId !== '' ? $this->taxId : null);
+        $customer->setAddress($this->address !== '' ? $this->address : null);
+        $customer->setPostalCode($this->postalCode !== '' ? $this->postalCode : null);
+        $customer->setCity($this->city !== '' ? $this->city : null);
+        $customer->setCountry($this->country !== '' ? $this->country : null);
         $customer->setNotes($this->notes !== '' ? $this->notes : null);
         $customer->setStatus($this->status);
         $amount = $this->hourlyRate['amount'] ?? null;

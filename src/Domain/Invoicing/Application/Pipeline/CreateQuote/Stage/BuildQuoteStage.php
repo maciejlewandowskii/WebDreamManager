@@ -10,6 +10,7 @@ use App\Domain\Invoicing\Entity\Quote;
 use App\Domain\Invoicing\Entity\QuoteItem;
 use App\Domain\Invoicing\Repository\QuoteRepositoryInterface;
 use App\Domain\Project\Repository\ProjectRepositoryInterface;
+use App\Domain\Invoicing\ValueObject\PriceMethod;
 use App\Infrastructure\Pipeline\PipelineHandlerInterface;
 use DateTimeImmutable;
 use RuntimeException;
@@ -37,6 +38,7 @@ final class BuildQuoteStage implements PipelineHandlerInterface
         $quote = new Quote($this->quoteRepository->getNextNumber(), $customer);
         $quote->setCurrency($payload->data->currency);
         $quote->setDefaultTaxRate($payload->data->defaultTaxRate);
+        $quote->setPriceMethod(PriceMethod::tryFrom($payload->data->priceMethod) ?? PriceMethod::Net);
         $quote->setNotes($payload->data->notes !== '' ? $payload->data->notes : null);
         $quote->setIntroText($payload->data->introText !== '' ? $payload->data->introText : null);
 
@@ -60,6 +62,7 @@ final class BuildQuoteStage implements PipelineHandlerInterface
             $item->setUnit($itemData['unit']);
             $item->setUnitPrice($itemData['unitPrice']);
             $item->setTaxRate($itemData['taxRate']);
+            $item->setDiscountPercent(str_replace(',', '.', (string) ($itemData['discountPercent'] ?? '0')) ?: '0');
             $item->setSortOrder($i);
             $quote->addItem($item);
         }

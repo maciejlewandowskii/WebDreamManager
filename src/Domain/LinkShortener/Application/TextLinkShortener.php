@@ -20,7 +20,7 @@ final readonly class TextLinkShortener
 
     public function shortenInvoiceLinks(Invoice $invoice): void
     {
-        $sourceLabel = $invoice->getNumber();
+        $sourceLabel = $invoice->getDisplayNumber();
 
         $invoice->setNotes($this->shorten($invoice->getNotes(), 'invoice', $sourceLabel));
         $invoice->setPaymentTerms($this->shorten($invoice->getPaymentTerms(), 'invoice', $sourceLabel));

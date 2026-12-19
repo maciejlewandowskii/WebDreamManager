@@ -36,9 +36,18 @@ interface InvoiceRepositoryInterface
 
     public function countFiltered(?string $search): int;
 
-    public function getNextNumber(): string;
+    /** @return list<Invoice> */
+    public function findSettleableAdvances(Customer $customer, string $currency, ?Invoice $forFinal = null): array;
+
+    public function isSettledByFinal(Invoice $advance): bool;
+
+    /** @return list<Invoice> */
+    public function findCorrectionsOf(Invoice $invoice): array;
 
     public function save(Invoice $invoice, bool $flush = true): void;
+
+    /** Forgets unsaved changes to loaded entities so that a later flush cannot persist them. */
+    public function discardChanges(): void;
 
     public function remove(Invoice $invoice, bool $flush = true): void;
 }

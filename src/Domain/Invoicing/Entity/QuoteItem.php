@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domain\Invoicing\Entity;
 
+use App\Domain\Invoicing\ValueObject\LineAmounts;
+use App\Domain\Invoicing\ValueObject\TaxableLine;
+use App\Domain\Invoicing\ValueObject\VatRate;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Component\Validator\Constraints as Assert;
@@ -26,16 +29,19 @@ class QuoteItem
     #[Assert\NotBlank]
     private string $description = '';
 
-    #[ORM\Column(type: 'decimal', precision: 10, scale: 2)]
+    #[ORM\Column(type: 'decimal', precision: 14, scale: 4)]
     #[Assert\PositiveOrZero]
     private string $quantity = '1';
 
-    #[ORM\Column(type: 'decimal', precision: 10, scale: 2)]
+    #[ORM\Column(type: 'decimal', precision: 14, scale: 2)]
     #[Assert\PositiveOrZero]
     private string $unitPrice = '0';
 
+    #[ORM\Column(type: 'string', length: 10, enumType: VatRate::class, options: ['default' => '23'])]
+    private VatRate $vatRate = VatRate::Rate23;
+
     #[ORM\Column(type: 'decimal', precision: 5, scale: 2, options: ['default' => '0'])]
-    private string $taxRate = '0';
+    private string $discountPercent = '0';
 
     #[ORM\Column(type: 'string', length: 20, options: ['default' => 'h'])]
     private string $unit = 'h';
@@ -90,12 +96,37 @@ class QuoteItem
 
     public function getTaxRate(): string
     {
-        return $this->taxRate;
+        return $this->vatRate->value;
     }
 
     public function setTaxRate(string $taxRate): void
     {
-        $this->taxRate = $taxRate;
+        $this->vatRate = VatRate::fromInput($taxRate);
+    }
+
+    public function getVatRate(): VatRate
+    {
+        return $this->vatRate;
+    }
+
+    public function getDiscountPercent(): string
+    {
+        return $this->discountPercent;
+    }
+
+    public function setDiscountPercent(string $discountPercent): void
+    {
+        $this->discountPercent = $discountPercent;
+    }
+
+    public function toTaxableLine(): TaxableLine
+    {
+        return new TaxableLine($this->quantity, $this->unitPrice, $this->discountPercent, $this->vatRate);
+    }
+
+    public function amounts(): LineAmounts
+    {
+        return $this->toTaxableLine()->amounts($this->quote->getPriceMethod(), $this->quote->getCurrency());
     }
 
     public function getUnit(): string
@@ -118,18 +149,18 @@ class QuoteItem
         $this->sortOrder = $sortOrder;
     }
 
-    public function getNetTotal(): float
+    public function getNetTotal(): string
     {
-        return (float) $this->quantity * (float) $this->unitPrice;
+        return $this->amounts()->net->toDecimal();
     }
 
-    public function getTaxAmount(): float
+    public function getTaxAmount(): string
     {
-        return $this->getNetTotal() * ((float) $this->taxRate / 100);
+        return $this->amounts()->vat->toDecimal();
     }
 
-    public function getGrossTotal(): float
+    public function getGrossTotal(): string
     {
-        return $this->getNetTotal() + $this->getTaxAmount();
+        return $this->amounts()->gross->toDecimal();
     }
 }

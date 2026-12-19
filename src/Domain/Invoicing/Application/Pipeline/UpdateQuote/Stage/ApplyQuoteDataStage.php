@@ -8,6 +8,7 @@ use App\Domain\Customer\Repository\CustomerRepositoryInterface;
 use App\Domain\Invoicing\Application\Pipeline\UpdateQuote\UpdateQuoteCommand;
 use App\Domain\Invoicing\Entity\QuoteItem;
 use App\Domain\Project\Repository\ProjectRepositoryInterface;
+use App\Domain\Invoicing\ValueObject\PriceMethod;
 use App\Infrastructure\Pipeline\PipelineHandlerInterface;
 use DateTimeImmutable;
 use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
@@ -35,6 +36,7 @@ final class ApplyQuoteDataStage implements PipelineHandlerInterface
 
         $quote->setCurrency($data->currency);
         $quote->setDefaultTaxRate($data->defaultTaxRate);
+        $quote->setPriceMethod(PriceMethod::tryFrom($data->priceMethod) ?? PriceMethod::Net);
         $quote->setNotes($data->notes !== '' ? $data->notes : null);
         $quote->setIntroText($data->introText !== '' ? $data->introText : null);
 
@@ -60,6 +62,7 @@ final class ApplyQuoteDataStage implements PipelineHandlerInterface
             $item->setUnit($itemData['unit']);
             $item->setUnitPrice($itemData['unitPrice']);
             $item->setTaxRate($itemData['taxRate']);
+            $item->setDiscountPercent(str_replace(',', '.', (string) ($itemData['discountPercent'] ?? '0')) ?: '0');
             $item->setSortOrder($i);
             $quote->addItem($item);
         }
